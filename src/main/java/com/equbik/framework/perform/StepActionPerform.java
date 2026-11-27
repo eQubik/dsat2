@@ -92,6 +92,8 @@ public class StepActionPerform {
     }
 
     private void setCode(Element element) {
+        //TODO
+        // Upgrade the following method in order to make it more flexible
         for (String key : variables.keySet()) {
             if (element.getCode().contains(key)) {
                 element.setCode(element.getCode().replace(key, variables.get(key)));

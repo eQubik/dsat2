@@ -27,13 +27,12 @@ public class ElementsPerStep {
 
     public List<Element> getStepElements(String scenario, Step step) {
         List<Element> elementsPerStep = new LinkedList<>();
-        List<String> elementsInStep;
-        elementsInStep = step.getElements();
+        List<String> elementsInStep = step.getElements();
         for (String element : elementsInStep) {
             Optional<Element> matchingElement = elementsList.stream()
-                    .filter(e -> e.getScenario().equals(scenario))
-                    .filter(e -> e.getStep().equals(step.getStepName()))
-                    .filter(e -> e.getName().equals(element))
+                    .filter(e -> e.getScenario().equals(scenario) &&
+                            e.getStep().equals(step.getStepName()) &&
+                            e.getName().equals(element))
                     .findFirst();
             matchingElement.ifPresent(elementsPerStep::add);
         }

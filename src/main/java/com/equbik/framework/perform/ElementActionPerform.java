@@ -1,5 +1,6 @@
 package com.equbik.framework.perform;
 
+import com.equbik.framework.behavior.TakeAction;
 import com.equbik.framework.behavior.selenium.advanced.AWebElement;
 import com.equbik.framework.executions.Execution;
 import com.equbik.framework.executions.RestAssuredSetup;
@@ -76,9 +77,9 @@ public class ElementActionPerform {
     private Class<?> getActionClass() {
         try {
             if (isSelenium()) {
-                return Class.forName("com.equbik.framework.behavior.selenium." + action);
+                return Class.forName(TakeAction.class.getPackageName() + ".selenium." + action);
             } else if (isRestAssured()) {
-                return Class.forName("com.equbik.framework.behavior.restassured." + action);
+                return Class.forName(TakeAction.class.getPackageName() + ".restassured." + action);
             } else {
                 logger.warning("There is no any available action for the mentioned Execution. Execution is being Skipped.");
                 throw new ElementActionException("There is no any available action for the mentioned Execution");

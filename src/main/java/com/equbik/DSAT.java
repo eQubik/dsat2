@@ -34,7 +34,28 @@ public class DSAT {
      */
 
     //TODO
-    // Remote execution, name each scenario inside a single suite(to control the flow)
+    // Remote execution
+
+    //TODO
+    // Name each scenario inside a single suite(to control the flow)
+
+    //TODO
+    // Execution status(exit/continue), remove hard exceptions
+
+    //TODO
+    // Flag to exit/continue scenario if element action fails
+
+    //TODO
+    // Check if Global Thread sleep no longer holds failed execution
+
+    //TODO
+    // Comment elements
+
+    //TODO
+    // Queue instead of list for parallel execution
+
+    //TODO
+    // Post Job to be described in scenario
 
     private static final Logger logger = Logger.getLogger(DSAT.class.getName());
     private final Environment environment;

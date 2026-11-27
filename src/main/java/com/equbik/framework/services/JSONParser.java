@@ -7,8 +7,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.logging.Logger;
 
 /**
@@ -28,32 +26,24 @@ public class JSONParser {
 
     private static final Logger logger = Logger.getLogger(JSONParser.class.getName());
 
-    public static Scenario parseScenario(String scJson) {
+    public static Scenario parseScenario(String content) {
         ObjectMapper objectMapper = new ObjectMapper();
-        Scenario scenario;
         try {
-            Path filePath = Path.of(scJson);
-            String content = Files.readString(filePath);
-            scenario = objectMapper.readValue(content, Scenario.class);
-        } catch (IOException e) {
-            logger.warning("Skipping execution due to: " + e.getMessage());
-            throw new RuntimeException("Skipping execution due to: " + e.getMessage());
+            return objectMapper.readValue(content, Scenario.class);
+        } catch (Exception e) {
+            logger.warning("Scenario is set to Null, its execution will be skipped: " + e.getMessage());
+            return null;
         }
-        return scenario;
     }
 
-    public static Environment parseEnvironment(String envJson) {
+    public static Environment parseEnvironment(String content) {
         ObjectMapper objectMapper = new ObjectMapper();
-        Environment environment;
         try {
-            Path filePath = Path.of(envJson);
-            String content = Files.readString(filePath);
-            environment = objectMapper.readValue(content, Environment.class);
-        } catch (IOException e) {
-            logger.warning("Skipping execution due to: " + e.getMessage());
-            throw new RuntimeException("Skipping execution due to: " + e.getMessage());
+            return objectMapper.readValue(content, Environment.class);
+        } catch (Exception e) {
+            logger.warning("Environment is set to Null, whole execution will be skipped: " + e.getMessage());
+            return null;
         }
-        return environment;
     }
 
     public static void convertSuite(SuiteResult suiteResult) {
@@ -61,13 +51,13 @@ public class JSONParser {
         try {
             File directory = new File("results");
             if (!directory.exists()) {
-                directory.mkdirs();
+                boolean isMkdir = directory.mkdirs();
+                logger.info("Creating directory: " + isMkdir);
             }
             File file = new File(directory + "/" + suiteResult.getSuiteName() + ".json");
             objectMapper.writerWithDefaultPrettyPrinter().writeValue(file, suiteResult);
         } catch (IOException e) {
-            logger.warning("Skipping execution due to: " + e.getMessage());
-            throw new RuntimeException("Skipping execution due to: " + e.getMessage());
+            logger.warning("Error creating suite result: " + e.getMessage());
         }
     }
 
