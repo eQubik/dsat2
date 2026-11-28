@@ -1,8 +1,8 @@
 package com.equbik.framework.environments;
 
-import com.equbik.expr.Config;
-import com.equbik.expr.Highlight;
-import com.equbik.expr.Sleep;
+import com.equbik.experiments.Config;
+import com.equbik.experiments.Highlight;
+import com.equbik.experiments.Sleep;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Data;

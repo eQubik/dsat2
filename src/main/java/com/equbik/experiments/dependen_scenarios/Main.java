@@ -1,4 +1,4 @@
-package com.equbik.expr.dependen_scenarios;
+package com.equbik.experiments.dependen_scenarios;
 
 import java.util.ArrayList;
 import java.util.HashMap;

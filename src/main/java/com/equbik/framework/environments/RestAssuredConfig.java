@@ -1,6 +1,6 @@
 package com.equbik.framework.environments;
 
-import com.equbik.expr.Config;
+import com.equbik.experiments.Config;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Data;

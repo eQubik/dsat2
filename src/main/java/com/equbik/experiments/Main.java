@@ -1,4 +1,4 @@
-package com.equbik.expr;
+package com.equbik.experiments;
 
 public class Main {
 
