@@ -1,7 +1,7 @@
 # DSAT – Proposal: Core + Plug-ins ("constructable" framework)
 
 **Date:** November 29, 2026
-**Decisions recorded:** December 1, 2026 (see section 8 for what is decided and what is open)
+**Decisions recorded:** December 1–2, 2026 (section 8: what is decided and what is open; section 10: discussion history)
 **Based on:** `PROJECT_OVERVIEW.md` and the source at `4b27d48` (read, not built or executed)
 **Related:** `PARALLEL_EXECUTION_PROPOSAL.md` (shares the context/state work in step 4)
 
@@ -111,11 +111,14 @@ public interface PluginRegistry {
 One plug-in jar can contribute several kinds (Selenium registers an executor and its
 actions). Duplicate ids fail at start-up with both jar names in the message.
 
+A single action does not need a `DsatPlugin` bundle: it can be registered directly as an
+`Action` service (decision 8.7, details in 10.4).
+
 Phase A: plug-ins on the classpath (Maven dependencies of `dsat-cli`).
 Phase B: optional `plugins/` directory loaded with a `URLClassLoader`.
 
 ⚠️ The fat jar is built with `maven-assembly-plugin`. Each plug-in will carry a
-`META-INF/services/…DsatPlugin` file with the same name, and these must be **merged**, not
+`META-INF/services/…DsatPlugin` file (and actions one for `…Action`) with the same name, and these must be **merged**, not
 overwritten. Verify this on the first two-plug-in build; `maven-shade-plugin` with
 `ServicesResourceTransformer` is the reliable option if it is not.
 
@@ -178,6 +181,13 @@ public interface ActionProvider {
     default Element prepare(Element element, ActionContext context) { return element; }
 }
 ```
+
+**Registration (decisions 8.7 and 8.8).** A single action is a class implementing `Action`
+and annotated `@DsatAction(executor = "selenium", name = "VerifyText")`; it is discovered as
+an `Action` service and needs no provider class. `ActionProvider` remains for executor
+bundles that register many actions and need the `prepare` hook. An annotated action uses the
+default (no-op) `prepare`. The sketch above predates this split and will be reconciled when
+the interfaces are written in step 1.
 
 - **Identity.** Actions are identified by **name**, qualified by executor type when needed:
   `ClickElement` or `selenium:ClickElement`. The `action_type` column holds a name.
@@ -425,7 +435,8 @@ the plug-ins when you rework actions: B2, B6, B8, B9, B12, B14 and assertion act
 
 ## 8. Decisions
 
-Status as of December 1, 2026. Item numbers are kept from the original list.
+Status as of December 2, 2026. Items 8.1–8.6 keep the numbers of the original list; 8.7 and
+8.8 were added on December 2 (history in section 10).
 
 ### Decided
 
@@ -436,14 +447,16 @@ Status as of December 1, 2026. Item numbers are kept from the original list.
 | 8.4 | Inline elements | **Allowed. Inline elements have priority over storage.** | Priority rule added to 5.2; the `adapter` section of env.json becomes optional. |
 | 8.5 | Package naming | **`com.equbik.dsat.*`** for the new modules. | API package is `com.equbik.dsat.api` (step 1, step 8, 9.5). |
 | 8.6 | `com.equbik.experiments` | **Skipped for now.** Not migrated, not reused, left where it is. | Out of scope for steps 0–9. The `dependsOn` field in 5.2 stays in the model but nothing acts on it until the parallel-execution proposal is taken up. The typed configs in `framework/environments` are not part of `experiments` and are still used in step 3. |
+| 8.7 | Action registration mechanism | **`java.util.ServiceLoader` is the foundation contract and is fixed from the start.** Convenience layers sit on top and the user chooses per project: an annotation processor that generates the service file (planned, can ship after the first release), and programmatic registration `Dsat.builder().action(...)` (wanted early, for tests). Runtime classpath scanning is not planned. | 3.3 and 4.2 (single actions are registered as an `Action` service; bundles use `DsatPlugin`). Details and the META-INF rules are in 10.4. |
+| 8.8 | Action annotation and service split | **Agreed (December 2).** `@DsatAction(executor, name)` is the metadata core reads from `ServiceLoader.Provider.type()` without instantiating the class. `Action` (a single action) stays a separate service from `DsatPlugin` (bundles: executors, reporters, element and scenario sources). | Step 1 defines `Action`, `@DsatAction` and `DsatPlugin` under `com.equbik.dsat.api`. `ActionProvider` stays only for executor bundles (see the note in 4.2). 9.5 has to be rewritten on this basis. |
 
 ### Left to decide
 
 | # | Topic | State | Blocks |
 |---|---|---|---|
 | 8.3 | **Executor selection** – by env.json key (with `type` + `remote` as fallback), or `type` + `remote` only as today. | Open; to be discussed again. Both variants are shown in 9.7. | Step 3 (executor lookup) and the `ExecutorRef` shape in 5.2. Steps 0–2 are not affected. |
-| 9.1 | **How a user gets and assembles the framework** (Maven dependencies, `plugins/` folder, bundles). | TODO – the author has his own proposal. The current 9.1 text is a placeholder. | Steps 8 and 9. |
-| 9.5 | **How a user adds own actions to an existing executor** (project set-up, registration, packaging). | TODO. The current 9.5 text is a draft, not agreed. | The public shape of `ActionProvider` / `DsatPlugin` registration; ties to 9.1 for packaging. |
+| 9.1 | **How a user gets and assembles the framework** (Maven dependencies, `plugins/` folder, bundles). | TODO – the author has his own proposal. The current 9.1 text is a placeholder. Options already compared are in 10.1–10.3, including a leaning towards one multi-module repository with Maven artifacts as the foundation (not confirmed). | Steps 8 and 9. |
+| 9.5 | **How a user adds own actions to an existing executor** (project set-up, registration, packaging). | TODO, narrowed by 8.7 and 8.8: registration and annotation are decided, but the draft in 9.5 still shows the older `DsatPlugin` + `ActionProvider` form and must be rewritten on that basis. Walk-through in 10.3. | Public plug-in API shape; ties to 9.1 for packaging. |
 
 Details that follow from the decisions above and still need a short confirmation:
 
@@ -610,8 +623,11 @@ No test, scenario or core code changes.
 
 ### 9.5 Case: adding own actions to Selenium — TODO (decision pending)
 
-> **TODO:** not agreed. The steps below are a draft of one possible way and will be
-> revisited together with 9.1.
+> **TODO:** not agreed. The steps below are an early draft. Since then, 8.7 and 8.8 settled
+> the registration (`ServiceLoader`, `@DsatAction`, an `Action` service separate from
+> `DsatPlugin`), so steps 3–4
+> below (a `DsatPlugin` class plus a hand-written services file) describe only the manual
+> variant. A shorter flow is in 10.3. To be rewritten together with 9.1.
 
 The user needs an action the Selenium plug-in does not have – for example comparing an
 element's text with an expected value.
@@ -769,3 +785,138 @@ To keep overrides visible, the run log should say when an inline element hides a
 
 **Decisions 8.5 and 8.6 (decided)** are not visible in scenario or environment files. 8.5
 fixes the package plug-in authors import and the service-file name in 9.5.
+
+---
+
+## 10. Discussion history (December 2, 2026)
+
+A record of the discussion on how users obtain the framework and add their own actions.
+Statuses are stated per item: **decided** items are in section 8; the rest is rationale
+kept for later. The code shown is a sketch – the APIs do not exist yet.
+
+### 10.1 Options for getting the framework (9.1)
+
+Five options were compared. They are not mutually exclusive.
+
+| # | Option | Strengths | Weaknesses |
+|---|---|---|---|
+| 1 | Single bundle jar (today's model) | Simplest for users | Not constructable; everyone downloads Selenium |
+| 2 | Maven/Gradle dependencies: core + chosen plug-ins | Natural for Java teams; versioning for free; foundation for the other options | Forces a build tool on people who only edit CSV/JSON |
+| 3 | Core jar + `plugins/` folder | No build tool; suits non-developers | Manual version management; every plug-in must ship as its own fat jar |
+| 4 | CLI that installs plug-ins (`dsat plugin add selenium`) | Best experience; can check compatibility | Needs a registry or Maven Central resolution; most work |
+| 5 | Docker images (per executor, or plug-ins mounted as a volume) | Good for CI; solves browser/driver set-up | Complements the others, does not replace local use |
+
+**Leaning (not decided – 9.1 awaits the author's own proposal):** publish the modules as
+Maven artifacts (option 2) because every other option is built from them; add option 3 and a
+prebuilt "standard" bundle (option 1) for non-developers; defer option 4 until there are
+enough plug-ins; add option 5 when CI work starts.
+
+### 10.2 Separate Maven artifacts vs separate projects
+
+Question raised: with option 2, should each plug-in be a separate Maven project maintained
+separately?
+
+- Option 2 needs separate **artifacts**, not separate **projects**. A user's `pom.xml` only
+  sees coordinates (`com.equbik.dsat:dsat-executor-selenium:<version>`).
+- **One repository, multi-module build:** one parent pom, each module published as its own
+  artifact, usually one shared version. An API change and the plug-in fixes it needs land in
+  one commit; one CI, one release.
+- **Separate project per plug-in:** independent release cycles and the same workflow for
+  third parties, but every API change becomes a multi-step process and a
+  plug-in/core compatibility matrix is needed.
+
+**Leaning (not confirmed):** start with one multi-module repository, because the API will
+still change while the first plug-ins are extracted; split a plug-in out around 1.0 or when
+someone outside the project maintains it – cheap later because the module boundaries already
+exist. Third-party plug-ins are separate projects from day one and depend on the published
+`dsat-api`. A `dsat-bom` is advisable so that all `com.equbik.dsat` artifacts share a version.
+
+### 10.3 Minimum set-up for a user who adds an own action (option 2)
+
+With option 2 the user's project *is* the plug-in: the action lives in the same project and
+is found on the classpath; no separate plug-in jar is needed.
+
+```
+my-tests/
+├── pom.xml                              dsat-core, dsat-executor-selenium, dsat-cli
+├── src/main/java/com/acme/tests/VerifyText.java
+├── src/main/resources/META-INF/services/…   only if registering by hand (10.4, option A)
+└── dsat/
+    ├── env.json                         one executor, e.g. "web": { "type": "selenium", ... }
+    └── hello.json                       scenario with an inline element (decision 8.4)
+```
+
+```java
+@DsatAction(executor = "selenium", name = "VerifyText")
+public class VerifyText implements Action {
+    public ActionResult execute(ActionContext ctx) {
+        var browser = ctx.session(SeleniumSession.class);
+        String actual = browser.find(ctx.element().getMarker()).getText();
+        return actual.equals(ctx.element().getValue())
+                ? ActionResult.success()
+                : ActionResult.failed("expected '" + ctx.element().getValue() + "', got '" + actual + "'");
+    }
+}
+```
+
+An inline element in the scenario then refers to it by name:
+`{ "name": "greeting", "action": "VerifyText", "marker": "//h1", "value": "Example Domain" }`.
+
+Run: `mvn compile exec:java -Dexec.mainClass=com.equbik.dsat.cli.Launcher -Dexec.args="dsat/env.json dsat/hello.json"`,
+or a shaded jar (`mvn package`, `java -jar`), or from a JUnit test through `Dsat.run(...)`
+asserting the exit code. At start-up the framework prints the plug-ins and actions it found.
+
+**Gaps this walk-through exposed** (the snippet uses APIs that do not exist yet):
+
+- `ActionResult.success()` / `failed(...)` – today's `ActionResult` only has `standard(...)`
+  and `additional(...)`. The helper set is part of the plug-in API and should be designed.
+- `SeleniumSession` (with `find(...)`) – today's `SeleniumBrowser` is half-internal; the
+  session must be a stable public type of the Selenium plug-in.
+- Core should convert an exception thrown inside `execute` into a `Failed` result, so action
+  authors do not repeat the try/catch of the current actions.
+- The example runs without driver paths only if Selenium Manager is adopted (Phase 1 in
+  `PROJECT_OVERVIEW.md`).
+- A forgotten registration must produce `unknown action VerifyText for executor selenium.
+  Known: …`, not a silent no-op.
+
+### 10.4 Registration: is editing META-INF required?
+
+With plain `ServiceLoader`, yes: a file `META-INF/services/<interface name>` listing
+implementation class names. It can be avoided.
+
+| Option | What the user does | Notes |
+|---|---|---|
+| A. Manual services file | Create `src/main/resources/META-INF/services/com.equbik.dsat.api.Action`, one fully-qualified class name per line | No extra dependency. The file name must equal the interface name and the class needs a public no-arg constructor. A typo gives a `ServiceConfigurationError` or a silently missing action. |
+| B. Annotation processor | Add `dsat-processor` (provided/processor scope) and annotate the class | Generates the file at compile time (AutoService-style); the user never touches META-INF. |
+| C. Programmatic | `Dsat.builder().action(new VerifyText()).run(args)` in the user's own `main` or test | No META-INF at all; also makes core testable without service files. |
+| D. Runtime classpath scanning | – | Slow and fragile; not planned. |
+
+Points worth remembering:
+
+- `ServiceLoader.stream()` exposes `Provider.type()`, so core can read `@DsatAction`
+  without instantiating the class. Actions can therefore be registered directly as `Action`
+  services; a `DsatPlugin` class is needed only for bundles (executors, reporters, sources).
+- **Fat jars:** service files with the same name from different jars must be merged
+  (`maven-shade-plugin` + `ServicesResourceTransformer`, or the equivalent for
+  `maven-assembly-plugin`). Verify this, or actions vanish from the packaged jar. Plain
+  classpath runs (`mvn exec:java`, JUnit) are not affected.
+- Start-up should print the plug-ins and actions found, and "unknown action" errors should
+  list what is registered.
+
+### 10.5 What is fixed now and what can come later
+
+Question raised: will all options be available, with the user choosing one – or must this
+be decided from the start?
+
+**Answer, recorded as decision 8.7:** the options are layers over one mechanism.
+
+- **Fixed from the start:** option A, the `ServiceLoader` contract – interface names, the
+  service file name, metadata read from the annotation. It becomes the public API that
+  third-party plug-ins depend on; changing it later breaks them. Core uses it for its own
+  built-ins as well.
+- **Can be added later at low cost:** B (it only generates the file A expects) and C (a thin
+  builder over the same registry). C is wanted early because it makes tests easy.
+- **Not planned:** D.
+
+Agreed afterwards as decision 8.8: the annotation is `@DsatAction(executor, name)` and
+`Action` stays a separate service from `DsatPlugin`.
