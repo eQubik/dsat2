@@ -30,45 +30,6 @@ public class StaticVariables {
         return UUID.nameUUIDFromBytes(data.getBytes()).toString();
     }
 
-    //This map was added for backward compatibility because I already use previous version of this framework.
-    //You can use action names directly in your data structure
-    public static String action(int action){
-        Map<Integer, String> actionsMap = new HashMap<>();
-        //Selenium methods
-        actionsMap.put(1, "ClickElement");
-        actionsMap.put(2, "SendKeys");
-        actionsMap.put(3, "GetSimpleText");
-        actionsMap.put(4, "ClickEnter");
-        actionsMap.put(5, "FocusAndClick");
-        actionsMap.put(7, "GetSimpleText");
-        actionsMap.put(8, "ThreadSleep");
-        actionsMap.put(9, "IframeSwitch");
-        actionsMap.put(10, "DefaultFrame");
-        actionsMap.put(11, "ClickTab");
-        actionsMap.put(12, "ClickElement");
-        actionsMap.put(13, "UploadFile");
-        actionsMap.put(14, "SetCurrentWindow");
-        actionsMap.put(15, "ChangeBrowserTab");
-        actionsMap.put(16, "ClickJS");
-        //Selenium Experimental things...
-        actionsMap.put(6, "EnterByPIN");
-        actionsMap.put(23, "GetLocalStorage");
-        actionsMap.put(17, "JSExecutor");
-        actionsMap.put(25, "RobotKeys");
-        actionsMap.put(26, "RobotEnter");
-        actionsMap.put(27, "ClickStaleElement");
-        //RestAssured
-        actionsMap.put(118, "GETRequest");
-        actionsMap.put(119, "POSTRequest");
-        actionsMap.put(120, "GETRequest");
-        actionsMap.put(121, "PUTRequest");
-        actionsMap.put(122, "DELETERequest");
-        actionsMap.put(124, "SetGlobalHeader");
-        //Other executor's methods
-
-        return actionsMap.get(action);
-    }
-
     //When you start the app, you need to mention the appropriate executor's name
     //which is typically starts with the uppercase because it's a Java class name
     public static String executors(String executor){

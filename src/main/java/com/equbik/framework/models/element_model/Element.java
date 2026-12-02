@@ -28,31 +28,21 @@ public class Element {
     private String step;
     private String name;
     private String marker;
-    private Action actionType;
+    //Raw action name from the data source, resolved by the action registry (e.g. "ClickElement")
+    private String actionType;
     private String code;
     private String value;
     private String relatedElement;
     //Free-form, plug-in specific parameters (decision 9.5c)
     private Map<String, String> attributes = new LinkedHashMap<>();
 
-    public Element(Integer id, String scenario, String step, String name, String marker, Action actionType,
+    public Element(Integer id, String scenario, String step, String name, String marker, String actionType,
                    String code, String value, String relatedElement) {
         this(id, scenario, step, name, marker, actionType, code, value, relatedElement, new LinkedHashMap<>());
     }
 
     public Optional<String> attribute(String name) {
         return attributes == null ? Optional.empty() : Optional.ofNullable(attributes.get(name));
-    }
-
-    @Getter
-    @Setter
-    @AllArgsConstructor
-    @Data
-    public static class Action{
-
-        private String actionName;
-        private int actionType;
-
     }
 
 }

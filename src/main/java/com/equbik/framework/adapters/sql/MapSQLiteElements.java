@@ -3,7 +3,6 @@ package com.equbik.framework.adapters.sql;
 import com.equbik.framework.adapters.AdapterConfig;
 import com.equbik.framework.adapters.exceptions.AdapterException;
 import com.equbik.framework.models.element_model.Element;
-import com.equbik.framework.services.StaticVariables;
 import com.equbik.framework.services.dictionaries.Fields;
 
 import java.sql.*;
@@ -53,11 +52,7 @@ public class MapSQLiteElements implements AdapterConfig {
             element.setStep(resultSet.getString(Fields.step.toString()));
             element.setName(resultSet.getString(Fields.name.toString()));
             element.setMarker(resultSet.getString(Fields.marker.toString()));
-            //If you don't know what is it used for, check the StaticVariables class
-            int actionType = resultSet.getInt(Fields.action_type.toString());
-            String actionName = StaticVariables.action(actionType);
-            element.setActionType(new Element.Action(actionName, actionType));
-            //
+            element.setActionType(resultSet.getString(Fields.action_type.toString()));
             element.setCode(resultSet.getString(Fields.code.toString()));
             element.setValue(resultSet.getString(Fields.value.toString()));
             element.setRelatedElement(resultSet.getString(Fields.related_element.toString()));

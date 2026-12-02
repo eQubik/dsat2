@@ -55,7 +55,7 @@ class ApiContractTest {
 
     @Test
     void elementAttributesDefaultToEmptyAndAreReadByName() {
-        Element element = new Element(1, "s", "st", "e", "m", new Element.Action("ClickElement", 1), "", "", "");
+        Element element = new Element(1, "s", "st", "e", "m", "ClickElement", "", "", "");
 
         assertTrue(element.getAttributes().isEmpty());
         assertEquals(java.util.Optional.empty(), element.attribute("timeout"));

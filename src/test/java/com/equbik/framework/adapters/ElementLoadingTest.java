@@ -36,7 +36,7 @@ class ElementLoadingTest {
     }
 
     private static Element element(String scenario, String step, String name) {
-        return new Element(1, scenario, step, name, "m", new Element.Action("ClickElement", 1), "", "", "");
+        return new Element(1, scenario, step, name,         "m", "ClickElement", "", "", "");
     }
 
     @Test
@@ -50,8 +50,7 @@ class ElementLoadingTest {
         assertEquals("search", typeQuery.getStep());
         assertEquals("type_query", typeQuery.getName());
         assertEquals("//input[@name='q']", typeQuery.getMarker());
-        assertEquals("SendKeys", typeQuery.getActionType().getActionName());
-        assertEquals(2, typeQuery.getActionType().getActionType());
+        assertEquals("SendKeys", typeQuery.getActionType());
         assertEquals("$QUERY", typeQuery.getValue());
     }
 
@@ -62,7 +61,7 @@ class ElementLoadingTest {
         Element create = elements.get(6);
         assertEquals("create_user", create.getName());
         assertEquals("{\"username\": \"$USERNAME\"}", create.getCode());
-        assertEquals("POSTRequest", create.getActionType().getActionName());
+        assertEquals("POSTRequest", create.getActionType());
     }
 
     @Test
@@ -84,28 +83,22 @@ class ElementLoadingTest {
     }
 
     @Test
-    void numericCodesAreMappedToActionNames() throws IOException {
+    void actionNamesAreStoredAsWritten() throws IOException {
         List<Element> elements = load("""
-                1,s,st,a,m,1,,,
-                2,s,st,b,m,7,,,
-                3,s,st,c,m,12,,,
-                4,s,st,d,m,118,,,
-                5,s,st,e,m,120,,,
-                6,s,st,f,m,124,,,
+                1,s,st,a,m,ClickElement,,,
+                2,s,st,b,m,GETRequest,,,
+                3,s,st,c,m,SetGlobalHeader,,,
                 """);
 
-        assertEquals(List.of("ClickElement", "GetSimpleText", "ClickElement", "GETRequest", "GETRequest", "SetGlobalHeader"),
-                elements.stream().map(e -> e.getActionType().getActionName()).toList());
-        assertEquals(List.of(1, 7, 12, 118, 120, 124),
-                elements.stream().map(e -> e.getActionType().getActionType()).toList());
+        assertEquals(List.of("ClickElement", "GETRequest", "SetGlobalHeader"),
+                elements.stream().map(Element::getActionType).toList());
     }
 
     @Test
-    void unknownCodeGivesNullActionName() throws IOException {
-        List<Element> elements = load("1,s,st,a,m,999,,,\n");
+    void unknownNamesAndNumericCodesAreNotValidatedWhileLoading() throws IOException {
+        List<Element> elements = load("1,s,st,a,m,999,,,\n2,s,st,b,m,NoSuchAction,,,\n");
 
-        assertNull(elements.get(0).getActionType().getActionName());
-        assertEquals(999, elements.get(0).getActionType().getActionType());
+        assertEquals(List.of("999", "NoSuchAction"), elements.stream().map(Element::getActionType).toList());
     }
 
     @Test
@@ -136,8 +129,8 @@ class ElementLoadingTest {
 
     @Test
     void firstMatchWinsAndTheSameElementCanRepeat() {
-        Element first = new Element(1, "s", "st", "a", "first", new Element.Action("ClickElement", 1), "", "", "");
-        Element second = new Element(2, "s", "st", "a", "second", new Element.Action("ClickElement", 1), "", "", "");
+        Element first = new Element(1, "s", "st", "a",         "first", "ClickElement", "", "", "");
+                Element second = new Element(2, "s", "st", "a", "second", "ClickElement", "", "", "");
         ElementsPerStep filter = new ElementsPerStep(List.of(first, second));
 
         List<Element> result = filter.getStepElements("s", new Step("st", List.of("a", "a"), Map.of()));

@@ -6,7 +6,6 @@ import com.equbik.framework.models.input_models.Environment;
 import com.equbik.framework.models.output_models.ActionResult;
 import com.equbik.framework.models.output_models.StepResult;
 import com.equbik.framework.perform.exceptions.StepActionException;
-import com.equbik.framework.services.StaticVariables;
 import com.equbik.framework.services.dictionaries.Status;
 
 import java.util.LinkedList;
@@ -61,20 +60,29 @@ public class StepActionPerform {
 
     private void preConfigElements(List<Element> elements) {
         for (Element element : elements) {
-            int typeId = element.getActionType().getActionType();
-            if ((typeId == 2 || typeId == 8 || typeId == 13 || typeId == 25) && variables.containsKey(element.getValue())) {
-                setValue(element);
-            } else if ((typeId == 7 || typeId == 12) && variables.containsKey(element.getValue())) {
-                setMarker(element);
-            } else if (typeId == 19) {
-                setCode(element);
-            } else if ((typeId == 20 || typeId == 22)) {
-                setHTTPMarker(element);
-            } else if (typeId == 21) {
-                setHTTPMarker(element);
-                setCode(element);
-            } else if (typeId == 24) {
-                setGlobalToken(element);
+            String action = element.getActionType();
+            if (action == null) {
+                continue;
+            }
+            switch (action) {
+                case "SendKeys", "ThreadSleep", "UploadFile", "RobotKeys" -> {
+                    if (variables.containsKey(element.getValue())) {
+                        setValue(element);
+                    }
+                }
+                case "ClickElement", "GetSimpleText" -> {
+                    if (variables.containsKey(element.getValue())) {
+                        setMarker(element);
+                    }
+                }
+                case "POSTRequest" -> setCode(element);
+                case "PUTRequest" -> {
+                    setHTTPMarker(element);
+                    setCode(element);
+                }
+                case "GETRequest", "DELETERequest" -> setHTTPMarker(element);
+                default -> {
+                }
             }
         }
     }
@@ -94,6 +102,9 @@ public class StepActionPerform {
     private void setCode(Element element) {
         //TODO
         // Upgrade the following method in order to make it more flexible
+        if (element.getCode() == null) {
+            return;
+        }
         for (String key : variables.keySet()) {
             if (element.getCode().contains(key)) {
                 element.setCode(element.getCode().replace(key, variables.get(key)));
@@ -103,20 +114,11 @@ public class StepActionPerform {
     }
 
     private void setHTTPMarker(Element element) {
-        if(element.getRelatedElement() == null) {
+        if (element.getRelatedElement() == null && variables.containsKey(element.getValue())) {
             element.setValue(variables.get(element.getValue()));
             element.setMarker(element.getMarker() + "/" + element.getValue());
         } else {
-            logger.info(element.getId() + " priority set to related element");
-        }
-    }
-
-    private void setGlobalToken(Element element){
-        if (element.getRelatedElement() != null){
-            element.setValue(StaticVariables.sharedData.get(element.getRelatedElement()));
-        } else {
-            element.setValue("");
-            logger.warning("Related Element is null, can't provide your token");
+            logger.fine(element.getId() + " element marker is left as is");
         }
     }
 
@@ -124,7 +126,7 @@ public class StepActionPerform {
         logger.info("Previous step result is: " + previousStepResult);
         if(results.isEmpty()) {
             try {
-                ElementActionPerform elementAction = new ElementActionPerform(execution, environment, elements.get(0), previousStepResult);
+                ElementActionPerform elementAction = new ElementActionPerform(execution, environment, elements.get(0), variables, previousStepResult);
                 results.add(elementAction.getAction());
             } catch (IndexOutOfBoundsException e) {
                 logger.warning("There is no available elements provided. Execution is being Skipped.");
@@ -132,7 +134,7 @@ public class StepActionPerform {
             }
         }
         for (int i = 1; i < elements.size(); i++) {
-            ElementActionPerform elementAction = new ElementActionPerform(execution, environment, elements.get(i), results.get(results.size() - 1).getStatus());
+            ElementActionPerform elementAction = new ElementActionPerform(execution, environment, elements.get(i), variables, results.get(results.size() - 1).getStatus());
             results.add(elementAction.getAction());
         }
     }

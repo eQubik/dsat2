@@ -71,4 +71,16 @@ public class SeleniumBrowser implements Execution {
         return isQuit;
     }
 
+    @Override
+    public String type() {
+        return "selenium";
+    }
+
+    @Override
+    public void close() {
+        if (isQuit) {
+            driver.quit();
+        }
+    }
+
 }

@@ -3,7 +3,6 @@ package com.equbik.framework.adapters.csv;
 import com.equbik.framework.adapters.AdapterConfig;
 import com.equbik.framework.adapters.exceptions.AdapterException;
 import com.equbik.framework.models.element_model.Element;
-import com.equbik.framework.services.StaticVariables;
 import com.equbik.framework.services.dictionaries.Fields;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
@@ -61,10 +60,9 @@ public class MapCSVElements implements AdapterConfig {
                 String code = csvRecord.get(6);
                 String value = csvRecord.get(7);
                 String relatedElement = csvRecord.get(8);
-                int actionType = Integer.parseInt(csvRecord.get(5));
-                String actionName = StaticVariables.action(actionType);
+                String actionType = csvRecord.get(5);
 
-                Element element = new Element(id, scenario, step, name, marker, new Element.Action(actionName, actionType), code, value, relatedElement);
+                Element element = new Element(id, scenario, step, name, marker, actionType, code, value, relatedElement);
                 elementsList.add(element);
             }
             return elementsList;

@@ -1,12 +1,14 @@
 package com.equbik.framework.executions;
 
+import com.equbik.dsat.api.ExecutorSession;
+
 /**
  * Emil Vasilyev
  * emilvasily@gmail.com
  * https://www.linkedin.com/in/emilvas/
  **/
 
-public interface Execution {
+public interface Execution extends ExecutorSession {
 
     /*
      * Execution interface should be implemented by those classes that are being used as an Execution.

@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Characterisation of the whole element -> action path for the RestAssured executor, run against a local JDK HttpServer.
- * Today the action is found with Class.forName and the related element id is appended by ElementActionPerform.
+ * The action is found by name in the registry and the related element id is appended by ElementActionPerform.
  **/
 class RestScenarioCharacterisationTest {
 
@@ -79,12 +79,12 @@ class RestScenarioCharacterisationTest {
         List<ActionResult> results = perform.getStepResult().getActionResultsList();
         assertEquals(6, results.size());
         assertTrue(results.stream().allMatch(r -> r.getStatus() == Status.Success), results.toString());
-        // POST body keeps $USERNAME unresolved: REST codes get no substitution today (B1)
+        // POST/PUT bodies get their variables substituted by action name (B1 fixed)
         assertEquals(List.of(
                 "GET /api/v1/users",
-                "POST /api/v1/users {\"username\": \"$USERNAME\"}",
+                "POST /api/v1/users {\"username\": \"emil\"}",
                 "GET /api/v1/users/42",
-                "PUT /api/v1/users/42 {\"username\": \"$USERNAME2\"}",
+                "PUT /api/v1/users/42 {\"username\": \"emil2\"}",
                 "DELETE /api/v1/users/42",
                 "GET /api/v1/users"), requests);
         assertEquals(Map.of("11", 42), StaticVariables.ids);

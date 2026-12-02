@@ -29,6 +29,16 @@ public class RestAssuredSetup implements Execution {
         setConnectionTimeout(restAssured.getConnectionTimeout());
     }
 
+    @Override
+    public String type() {
+        return "restassured";
+    }
+
+    @Override
+    public void close() {
+        // nothing to release: RestAssured state is global
+    }
+
     private void setSocketTimeout(Long timeout){
         if(timeout != 0) {
             io.restassured.RestAssured.config = RestAssuredConfig.config()
