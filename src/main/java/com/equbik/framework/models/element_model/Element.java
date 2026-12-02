@@ -2,6 +2,10 @@ package com.equbik.framework.models.element_model;
 
 import lombok.*;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+
 /**
  * Emil Vasilyev
  * emilvasily@gmail.com
@@ -28,6 +32,17 @@ public class Element {
     private String code;
     private String value;
     private String relatedElement;
+    //Free-form, plug-in specific parameters (decision 9.5c)
+    private Map<String, String> attributes = new LinkedHashMap<>();
+
+    public Element(Integer id, String scenario, String step, String name, String marker, Action actionType,
+                   String code, String value, String relatedElement) {
+        this(id, scenario, step, name, marker, actionType, code, value, relatedElement, new LinkedHashMap<>());
+    }
+
+    public Optional<String> attribute(String name) {
+        return attributes == null ? Optional.empty() : Optional.ofNullable(attributes.get(name));
+    }
 
     @Getter
     @Setter
