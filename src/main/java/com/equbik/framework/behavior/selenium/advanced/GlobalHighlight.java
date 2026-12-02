@@ -1,6 +1,6 @@
 package com.equbik.framework.behavior.selenium.advanced;
 
-import com.equbik.framework.models.input_models.Environment;
+import com.equbik.framework.environments.Highlight;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
@@ -23,7 +23,7 @@ public class GlobalHighlight {
     private int border;
     private String colorName;
 
-    public GlobalHighlight(Environment.Highlight highlight){
+    public GlobalHighlight(Highlight highlight){
         this.border = highlight.getBorder();
         this.colorName = highlight.getColor();
         logger.info("Global highlight created");

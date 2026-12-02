@@ -1,9 +1,10 @@
 package com.equbik.framework.models.input_models;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.JsonNode;
 import lombok.*;
 
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -38,55 +39,22 @@ public class Environment {
         private String table;
     }
 
+    /*
+     * Executor keeps an executor entry as it is written: its type and the raw JSON node.
+     * The executor plug-in of that type binds the node to its own config class
+     */
     @Getter
-    @Setter
-    @AllArgsConstructor
-    @NoArgsConstructor
-    @Data
+    @EqualsAndHashCode
+    @ToString
     public static class Executor{
-        private String type;
-        @JsonProperty("resource_url")
-        private String resourceUrl;
-        //Selenium parts
-        private boolean remote;
-        private String wait;
-        @JsonProperty("host_name")
-        private String hostName;
-        @JsonProperty("host_port")
-        private String hostPort;
-        private String driver;
-        private String chromium;
-        private List<String> args;
-        @JsonProperty("quit_driver")
-        private boolean quitDriver;
-        private Highlight highlight;
-        private Sleep sleep;
-        //RestAssured parts
-        @JsonProperty("base_url")
-        private String baseUrl;
-        @JsonProperty("socket_timeout")
-        private Long socketTimeout;
-        @JsonProperty("connection_timeout")
-        private Long connectionTimeout;
-    }
+        private final String type;
+        private final JsonNode raw;
 
-    @Getter
-    @Setter
-    @AllArgsConstructor
-    @NoArgsConstructor
-    @Data
-    public static class Highlight{
-        private String color;
-        private int border;
-    }
-
-    @Getter
-    @Setter
-    @AllArgsConstructor
-    @NoArgsConstructor
-    @Data
-    public static class Sleep{
-        private Long sec;
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        public Executor(JsonNode raw){
+            this.raw = raw;
+            this.type = raw.hasNonNull("type") ? raw.get("type").asText() : null;
+        }
     }
 
 }

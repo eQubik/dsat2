@@ -1,13 +1,16 @@
 package com.equbik.framework.environments;
 
-import com.equbik.experiments.Config;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 @AllArgsConstructor
+@NoArgsConstructor
 @Data
-public class RestAssuredConfig implements Config {
+@JsonIgnoreProperties({"type"})
+public class RestAssuredConfig {
 
     @JsonProperty("resource_url")
     private String resourceUrl;

@@ -7,7 +7,6 @@ import com.equbik.framework.executions.Execution;
 import com.equbik.framework.executions.RestAssuredSetup;
 import com.equbik.framework.executions.SeleniumBrowser;
 import com.equbik.framework.models.element_model.Element;
-import com.equbik.framework.models.input_models.Environment;
 import com.equbik.framework.models.output_models.ActionResult;
 
 import java.lang.reflect.Constructor;
@@ -36,10 +35,8 @@ public final class LegacyBridge {
     public static Supplier<Action> selenium(Class<? extends TakeAction> type) {
         Constructor<? extends TakeAction> constructor = constructor(type, Execution.class, Element.class, AWebElement.class);
         return () -> context -> {
-            Environment environment = context.service(Environment.class)
-                    .orElseThrow(() -> new IllegalStateException("Environment is not available for " + type.getSimpleName()));
             SeleniumBrowser browser = context.session(SeleniumBrowser.class);
-            return run(create(constructor, browser, context.element(), new AWebElement(environment)));
+            return run(create(constructor, browser, context.element(), new AWebElement(browser)));
         };
     }
 

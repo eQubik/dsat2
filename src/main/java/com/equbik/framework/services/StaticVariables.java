@@ -1,7 +1,6 @@
 package com.equbik.framework.services;
 
 import com.equbik.framework.models.element_model.Element;
-import com.equbik.framework.services.dictionaries.Executions;
 import io.restassured.response.ValidatableResponse;
 import org.openqa.selenium.WebDriver;
 
@@ -28,18 +27,6 @@ public class StaticVariables {
 
     public static String uuidGeneration(String data){
         return UUID.nameUUIDFromBytes(data.getBytes()).toString();
-    }
-
-    //When you start the app, you need to mention the appropriate executor's name
-    //which is typically starts with the uppercase because it's a Java class name
-    public static String executors(String executor){
-        if(executor.equalsIgnoreCase(Executions.selenium.toString())){
-            return Executions.Selenium.toString();
-        } else if(executor.equalsIgnoreCase(Executions.restassured.toString())){
-            return Executions.RestAssured.toString();
-        } else {
-            return null;
-        }
     }
 
     //TODO

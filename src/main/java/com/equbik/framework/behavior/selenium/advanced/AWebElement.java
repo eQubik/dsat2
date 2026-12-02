@@ -1,7 +1,8 @@
 package com.equbik.framework.behavior.selenium.advanced;
 
-import com.equbik.framework.models.input_models.Environment;
-import com.equbik.framework.services.dictionaries.Executions;
+import com.equbik.framework.environments.Highlight;
+import com.equbik.framework.environments.Sleep;
+import com.equbik.framework.executions.SeleniumBrowser;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 
@@ -21,9 +22,9 @@ public class AWebElement {
     private final GlobalHighlight globalHighlight;
     private final GlobalSleep globalSleep;
 
-    public AWebElement(Environment environment){
-        Environment.Highlight highlight = environment.getExecutor().get(Executions.selenium.toString()).getHighlight();
-        Environment.Sleep sleep = environment.getExecutor().get(Executions.selenium.toString()).getSleep();
+    public AWebElement(SeleniumBrowser browser){
+        Highlight highlight = browser.getHighlight();
+        Sleep sleep = browser.getSleep();
         this.globalHighlight = (highlight != null) ? new GlobalHighlight(highlight) : new GlobalHighlight();
         this.globalSleep = (sleep != null) ? new GlobalSleep(sleep) : new GlobalSleep();
     }

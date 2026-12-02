@@ -1,14 +1,12 @@
 package com.equbik.framework.executions;
 
-import com.equbik.framework.executions.drivers.chrome.ChromeLocal;
-import com.equbik.framework.executions.drivers.chrome.ChromeRemote;
-import com.equbik.framework.executors.Executor;
-import com.equbik.framework.executors.Selenium;
+import com.equbik.framework.environments.Highlight;
+import com.equbik.framework.environments.Sleep;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
 import java.time.Duration;
-import java.util.List;
+import java.util.logging.Logger;
 
 /**
  * Emil Vasilyev
@@ -19,44 +17,23 @@ import java.util.List;
 public class SeleniumBrowser implements Execution {
 
     /*
-     * SeleniumBrowser class is used to initialize selected browser with all the necessary settings
+     * SeleniumBrowser class is an opened browser with the settings it was opened with (wait, highlight, sleep and
+     * whether to quit the driver when the scenario ends). The Selenium executor plug-in creates it
      */
 
+    private static final Logger logger = Logger.getLogger(SeleniumBrowser.class.getName());
     private final WebDriver driver;
     private final WebDriverWait wait;
     private final boolean isQuit;
+    private final Highlight highlight;
+    private final Sleep sleep;
 
-    public SeleniumBrowser(Executor executor){
-        Selenium selenium = (Selenium) executor;
-        this.isQuit = selenium.isQuitDriver();
-        this.driver = assignDriver(
-                selenium.isRemote(),
-                selenium.getDriverPath(),
-                selenium.getChromiumPath(),
-                selenium.getHostName(),
-                selenium.getHostPort(),
-                selenium.getArgs());
-        this.wait = new WebDriverWait(driver, Duration.ofSeconds(selenium.getWaitSec()));
-        driver.get(selenium.getResourceUrl());
-        driver.manage().window().maximize();
-    }
-
-    private WebDriver assignDriver(boolean isRemote, String driverPath, String chromiumPath, String hostName, String hostPort, List<String> args){
-        if(isRemote){
-            return remote(hostName, hostPort, args);
-        } else {
-            return local(driverPath, chromiumPath, args);
-        }
-    }
-
-    public WebDriver local(String driverPath, String chromiumPath, List<String> args){
-        ChromeLocal.initializeDriver(driverPath, chromiumPath, args);
-        return ChromeLocal.getDriver();
-    }
-
-    public WebDriver remote(String hostName, String hostPort, List<String> args){
-        ChromeRemote.initializeDriver(hostName, hostPort, args);
-        return ChromeRemote.getDriver();
+    public SeleniumBrowser(WebDriver driver, long waitSec, boolean isQuit, Highlight highlight, Sleep sleep){
+        this.driver = driver;
+        this.wait = new WebDriverWait(driver, Duration.ofSeconds(waitSec));
+        this.isQuit = isQuit;
+        this.highlight = highlight;
+        this.sleep = sleep;
     }
 
     public WebDriver getDriver() {
@@ -71,6 +48,14 @@ public class SeleniumBrowser implements Execution {
         return isQuit;
     }
 
+    public Highlight getHighlight() {
+        return highlight;
+    }
+
+    public Sleep getSleep() {
+        return sleep;
+    }
+
     @Override
     public String type() {
         return "selenium";
@@ -79,7 +64,10 @@ public class SeleniumBrowser implements Execution {
     @Override
     public void close() {
         if (isQuit) {
+            logger.info("Selenium browser is being closed");
             driver.quit();
+        } else {
+            logger.info("Selenium browser will stay active");
         }
     }
 

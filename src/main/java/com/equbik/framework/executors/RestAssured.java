@@ -1,7 +1,12 @@
 package com.equbik.framework.executors;
 
+import com.equbik.dsat.api.ExecutorConfig;
+import com.equbik.dsat.api.ExecutorPlugin;
+import com.equbik.dsat.api.ExecutorSession;
+import com.equbik.dsat.api.ScenarioContext;
+import com.equbik.framework.environments.RestAssuredConfig;
+import com.equbik.framework.executions.RestAssuredSetup;
 import com.equbik.framework.executors.exceptions.ExecutorException;
-import com.equbik.framework.models.input_models.Environment;
 
 import java.util.logging.Logger;
 
@@ -11,42 +16,28 @@ import java.util.logging.Logger;
  * https://www.linkedin.com/in/emilvas/
  **/
 
-public class RestAssured implements Executor {
+public class RestAssured implements ExecutorPlugin {
 
     /*
-     * RestAssured class is used to provide the chosen Executor with the proper settings
+     * RestAssured class is the executor plug-in of the "restassured" type. It binds the raw environment entry,
+     * checks it and sets RestAssured up
      */
 
     private static final Logger logger = Logger.getLogger(RestAssured.class.getName());
-    private final String baseUrl;
-    private final Long socketTimeout;
-    private final Long connectionTimeout;
 
-    public RestAssured(Environment.Executor executor){
-        this.baseUrl = executor.getBaseUrl();
-        this.socketTimeout = nullValueNumber(executor.getSocketTimeout());
-        this.connectionTimeout = nullValueNumber(executor.getConnectionTimeout());
+    @Override
+    public String type() {
+        return "restassured";
     }
 
-    private Long nullValueNumber(Long value){
-        return value != null ? value : Long.valueOf(0L);
-    }
-
-    public String getBaseUrl() {
-        if(baseUrl != null) {
-            return baseUrl;
-        } else {
+    @Override
+    public ExecutorSession open(ExecutorConfig config, ScenarioContext context) {
+        RestAssuredConfig settings = config.as(RestAssuredConfig.class);
+        if (settings.getBaseUrl() == null) {
             logger.warning("Base url can't be a null value. Execution is being skipped.");
             throw new ExecutorException("Base url can't be a null value");
         }
-    }
-
-    public Long getSocketTimeout() {
-        return socketTimeout;
-    }
-
-    public Long getConnectionTimeout() {
-        return connectionTimeout;
+        return new RestAssuredSetup(settings.getBaseUrl(), settings.getSocketTimeout(), settings.getConnectionTimeout());
     }
 
 }

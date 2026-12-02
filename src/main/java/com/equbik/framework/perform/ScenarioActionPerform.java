@@ -1,11 +1,7 @@
 package com.equbik.framework.perform;
 
+import com.equbik.dsat.api.ExecutorSession;
 import com.equbik.framework.adapters.Adapter;
-import com.equbik.framework.executions.Execution;
-import com.equbik.framework.executions.ExecutionProvider;
-import com.equbik.framework.executions.SeleniumBrowser;
-import com.equbik.framework.executors.Executor;
-import com.equbik.framework.models.input_models.Environment;
 import com.equbik.framework.models.input_models.Scenario;
 import com.equbik.framework.models.input_models.Step;
 import com.equbik.framework.models.output_models.ScenarioResult;
@@ -27,20 +23,18 @@ import java.util.logging.Logger;
 public class ScenarioActionPerform {
 
     /*
-     * ScenarioActionPerform class prepares steps for execution and doing post jobs
+     * ScenarioActionPerform class prepares steps for execution and closes the executor session when the scenario
+     * ends, however it ends
      */
 
     private static final Logger logger = Logger.getLogger(ScenarioActionPerform.class.getName());
     private final Scenario scenario;
     private final Adapter adapter;
-    private final Execution execution;
-    private final Environment environment;
+    private final ExecutorSession execution;
     private final ScenarioResult scenarioResult = new ScenarioResult();
 
-    public ScenarioActionPerform(Environment environment, Executor executor, Adapter adapter, Scenario scenario) {
-        this.environment = environment;
-        ExecutionProvider executionProvider = new ExecutionProvider(executor);
-        this.execution = executionProvider.getExecution();
+    public ScenarioActionPerform(ExecutorSession execution, Adapter adapter, Scenario scenario) {
+        this.execution = execution;
         this.adapter = adapter;
         this.scenario = scenario;
         logger.info("Performing scenario: " + this);
@@ -55,20 +49,22 @@ public class ScenarioActionPerform {
     }
 
     public void startScenario() {
-        scenarioResult.setScenarioName(scenario.getName());
-        LinkedList<StepActionPerform> stepsList = new LinkedList<>();
-        LinkedList<StepResult> stepsResults = new LinkedList<>();
-        createStepsMap(scenario, stepsList);
-        executeSteps(stepsList, stepsResults);
-        scenarioResult.setStepResultsList(stepsResults);
-        postJobs();
+        try {
+            scenarioResult.setScenarioName(scenario.getName());
+            LinkedList<StepActionPerform> stepsList = new LinkedList<>();
+            LinkedList<StepResult> stepsResults = new LinkedList<>();
+            createStepsMap(scenario, stepsList);
+            executeSteps(stepsList, stepsResults);
+            scenarioResult.setStepResultsList(stepsResults);
+        } finally {
+            closeSession();
+        }
     }
 
     private void createStepsMap(Scenario scenario, List<StepActionPerform> stepsList) {
         for (Step step : scenario.getSteps()) {
             stepsList.add(new StepActionPerform(
                     execution,
-                    environment,
                     adapter.stepElements().get(step.getStepName()),
                     initializeStepVariables(step),
                     step.getStepName())
@@ -91,14 +87,12 @@ public class ScenarioActionPerform {
         }
     }
 
-    private void postJobs(){
-        if(execution instanceof SeleniumBrowser browser){
-            if (browser.isQuit()) {
-                logger.info("Selenium browser is being closed");
-                browser.getDriver().quit();
-            } else {
-                logger.info("Selenium browser will stay active");
-            }
+    private void closeSession(){
+        // A failing close must not hide the scenario's own outcome or exception
+        try {
+            execution.close();
+        } catch (RuntimeException e) {
+            logger.warning("Executor session can't be closed: " + e.getMessage());
         }
     }
 

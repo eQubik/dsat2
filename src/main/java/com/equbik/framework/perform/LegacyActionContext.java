@@ -5,7 +5,6 @@ import com.equbik.dsat.api.ExecutionInfo;
 import com.equbik.dsat.api.ExecutorSession;
 import com.equbik.dsat.api.ScenarioContext;
 import com.equbik.framework.models.element_model.Element;
-import com.equbik.framework.models.input_models.Environment;
 
 import java.util.Map;
 import java.util.Optional;
@@ -20,18 +19,16 @@ class LegacyActionContext implements ActionContext {
 
     /*
      * LegacyActionContext class gives the actions access to what ElementActionPerform already has.
-     * The Environment is exposed as a service until the executors get their own config (step 3)
+     * No services are available until the context work of step 4
      */
 
     private final Element element;
     private final ExecutorSession session;
-    private final Environment environment;
     private final Map<String, String> variables;
 
-    LegacyActionContext(Element element, ExecutorSession session, Environment environment, Map<String, String> variables) {
+    LegacyActionContext(Element element, ExecutorSession session, Map<String, String> variables) {
         this.element = element;
         this.session = session;
-        this.environment = environment;
         this.variables = variables;
     }
 
@@ -62,7 +59,7 @@ class LegacyActionContext implements ActionContext {
 
     @Override
     public <T> Optional<T> service(Class<T> type) {
-        return type.isInstance(environment) ? Optional.of(type.cast(environment)) : Optional.empty();
+        return Optional.empty();
     }
 
 }

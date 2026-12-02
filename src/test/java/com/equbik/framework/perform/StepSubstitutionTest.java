@@ -1,7 +1,6 @@
 package com.equbik.framework.perform;
 
 import com.equbik.framework.models.element_model.Element;
-import com.equbik.framework.models.input_models.Environment;
 import com.equbik.framework.models.output_models.ActionResult;
 import com.equbik.framework.perform.exceptions.StepActionException;
 import com.equbik.framework.services.StaticVariables;
@@ -37,7 +36,7 @@ class StepSubstitutionTest {
     }
 
     private Element run(Element element) {
-        StepActionPerform step = new StepActionPerform(new StubExecution("selenium"), new Environment(),
+        StepActionPerform step = new StepActionPerform(new StubExecution("selenium"),
                 List.of(element), variables, "st");
         step.process(Status.Failed);
         return element;
@@ -149,7 +148,7 @@ class StepSubstitutionTest {
 
     @Test
     void afterAFailedStepEveryElementIsSkipped() {
-        StepActionPerform step = new StepActionPerform(new StubExecution("selenium"), new Environment(),
+        StepActionPerform step = new StepActionPerform(new StubExecution("selenium"),
                 List.of(element("SendKeys", "m", "", "v", ""), element("ClickElement", "m", "", "", "")), variables, "st");
 
         step.process(Status.Failed);
@@ -162,7 +161,7 @@ class StepSubstitutionTest {
 
     @Test
     void stepWithoutElementsIsAStepActionException() {
-        StepActionPerform step = new StepActionPerform(new StubExecution("selenium"), new Environment(), List.of(),
+        StepActionPerform step = new StepActionPerform(new StubExecution("selenium"), List.of(),
                 variables, "st");
 
         assertThrows(StepActionException.class, () -> step.process(Status.Success));

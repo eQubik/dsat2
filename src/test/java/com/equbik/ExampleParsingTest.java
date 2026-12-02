@@ -23,7 +23,8 @@ class ExampleParsingTest {
         assertEquals("src/test/resources/example/elements.csv", environment.getAdapter().getAdapterPath());
         assertEquals("selenium", environment.getExecutor().get("selenium").getType());
         assertEquals("restassured", environment.getExecutor().get("restassured").getType());
-        assertEquals("http://localhost:8080", environment.getExecutor().get("restassured").getBaseUrl());
+        assertEquals("http://localhost:8080",
+                environment.getExecutor().get("restassured").getRaw().get("base_url").asText());
     }
 
     @Test

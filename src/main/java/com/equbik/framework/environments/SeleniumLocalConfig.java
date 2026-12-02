@@ -1,17 +1,18 @@
 package com.equbik.framework.environments;
 
-import com.equbik.experiments.Config;
-import com.equbik.experiments.Highlight;
-import com.equbik.experiments.Sleep;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.List;
 
 @AllArgsConstructor
+@NoArgsConstructor
 @Data
-public class SeleniumLocalConfig implements Config {
+@JsonIgnoreProperties({"type", "remote"})
+public class SeleniumLocalConfig implements SeleniumConfig {
 
     @JsonProperty("resource_url")
     private String resourceUrl;

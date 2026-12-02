@@ -33,7 +33,8 @@ public class Scenario {
     @Data
     public static class Executor {
         private String name;
-        private boolean remote;
+        // No longer selects anything: kept only so that a scenario still carrying it can be rejected
+        private Boolean remote;
     }
 
 }

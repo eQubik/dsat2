@@ -1,6 +1,6 @@
 package com.equbik.framework.behavior.selenium.advanced;
 
-import com.equbik.framework.models.input_models.Environment;
+import com.equbik.framework.environments.Sleep;
 
 import java.util.logging.Logger;
 
@@ -19,7 +19,7 @@ public class GlobalSleep {
     private static final Logger logger = Logger.getLogger(GlobalSleep.class.getName());
     private final Long sec;
 
-    public GlobalSleep(Environment.Sleep sleep){
+    public GlobalSleep(Sleep sleep){
         this.sec = sleep.getSec();
         logger.info("Global sleep indicated: " + sec);
     }

@@ -1,7 +1,5 @@
 package com.equbik.framework.executions;
 
-import com.equbik.framework.executors.Executor;
-import com.equbik.framework.executors.RestAssured;
 import io.restassured.config.HttpClientConfig;
 import io.restassured.config.RestAssuredConfig;
 
@@ -21,12 +19,10 @@ public class RestAssuredSetup implements Execution {
 
     private static final Logger logger = Logger.getLogger(RestAssuredSetup.class.getName());
 
-    public RestAssuredSetup(Executor executor){
-        RestAssured restAssured = (RestAssured) executor;
-        io.restassured.RestAssured.baseURI = restAssured.getBaseUrl();
-        logger.info("RestAssured baseURL set to: " + restAssured.getBaseUrl());
-        setSocketTimeout(restAssured.getSocketTimeout());
-        setConnectionTimeout(restAssured.getConnectionTimeout());
+    public RestAssuredSetup(String baseUrl, Long socketTimeout, Long connectionTimeout){
+        io.restassured.RestAssured.baseURI = baseUrl;
+        logger.info("RestAssured baseURL set to: " + baseUrl);
+        setTimeouts(socketTimeout, connectionTimeout);
     }
 
     @Override
@@ -39,22 +35,23 @@ public class RestAssuredSetup implements Execution {
         // nothing to release: RestAssured state is global
     }
 
-    private void setSocketTimeout(Long timeout){
-        if(timeout != 0) {
-            io.restassured.RestAssured.config = RestAssuredConfig.config()
-                    .httpClient(HttpClientConfig.httpClientConfig()
-                            .setParam("http.socket.timeout", timeout));
-            logger.info("RestAssured socket timeout is set to " + timeout);
+    private void setTimeouts(Long socketTimeout, Long connectionTimeout){
+        boolean socket = socketTimeout != null && socketTimeout != 0;
+        boolean connection = connectionTimeout != null && connectionTimeout != 0;
+        if (!socket && !connection) {
+            return;
         }
-    }
-
-    private void setConnectionTimeout(Long timeout) {
-        if (timeout != 0) {
-            io.restassured.RestAssured.config = RestAssuredConfig.config()
-                    .httpClient(HttpClientConfig.httpClientConfig()
-                            .setParam("http.connection.timeout", timeout));
-            logger.info("RestAssured connection timeout is set to " + timeout);
+        // HttpClient reads both parameters as Integer; one config holds both, a later one would replace the first
+        HttpClientConfig httpClient = HttpClientConfig.httpClientConfig();
+        if (socket) {
+            httpClient = httpClient.setParam("http.socket.timeout", Math.toIntExact(socketTimeout));
+            logger.info("RestAssured socket timeout is set to " + socketTimeout);
         }
+        if (connection) {
+            httpClient = httpClient.setParam("http.connection.timeout", Math.toIntExact(connectionTimeout));
+            logger.info("RestAssured connection timeout is set to " + connectionTimeout);
+        }
+        io.restassured.RestAssured.config = RestAssuredConfig.config().httpClient(httpClient);
     }
 
 }

@@ -1,7 +1,7 @@
 {
   "description": "Example UI scenario: type a query, open a result",
   "name": "example_ui",
-  "executor": { "name": "selenium", "remote": false },
+  "executor": { "name": "selenium" },
   "steps": [
     {
       "step_name": "search",

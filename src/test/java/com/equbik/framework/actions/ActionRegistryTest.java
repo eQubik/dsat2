@@ -6,7 +6,6 @@ import com.equbik.dsat.api.ActionProvider;
 import com.equbik.dsat.api.ActionResult;
 import com.equbik.dsat.api.DsatAction;
 import com.equbik.framework.models.element_model.Element;
-import com.equbik.framework.models.input_models.Environment;
 import com.equbik.framework.perform.ElementActionPerform;
 import com.equbik.framework.perform.StubExecution;
 import com.equbik.framework.perform.exceptions.ElementActionException;
@@ -146,7 +145,7 @@ class ActionRegistryTest {
     @Test
     void unknownActionFailsWithScenarioStepAndElementInTheMessage() {
         ElementActionPerform perform = new ElementActionPerform(new StubExecution("restassured"),
-                new Environment(), element("12"), Map.of(), Status.Success);
+                element("12"), Map.of(), Status.Success);
 
         ElementActionException e = assertThrows(ElementActionException.class, perform::getAction);
 
@@ -157,7 +156,7 @@ class ActionRegistryTest {
     @Test
     void skippedElementIsNotResolved() {
         ElementActionPerform perform = new ElementActionPerform(new StubExecution("restassured"),
-                new Environment(), element("NoSuchAction"), Map.of(), Status.Failed);
+                element("NoSuchAction"), Map.of(), Status.Failed);
 
         assertEquals(Status.Skipped, perform.getAction().getStatus());
     }
@@ -168,7 +167,7 @@ class ActionRegistryTest {
         registry.register("restassured", "Echo", () -> ctx -> ActionResult.of(Status.Success, ctx.element().getName(),
                 Map.of("var", ctx.variables().get("$V"))), "test");
         ElementActionPerform perform = new ElementActionPerform(new StubExecution("restassured"),
-                new Environment(), element("Echo"), Map.of("$V", "x"), Status.Success, registry);
+                element("Echo"), Map.of("$V", "x"), Status.Success, registry);
 
         com.equbik.framework.models.output_models.ActionResult result = perform.getAction();
 

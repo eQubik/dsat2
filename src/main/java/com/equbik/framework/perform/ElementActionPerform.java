@@ -1,10 +1,9 @@
 package com.equbik.framework.perform;
 
 import com.equbik.dsat.api.ActionContext;
+import com.equbik.dsat.api.ExecutorSession;
 import com.equbik.framework.actions.ActionRegistry;
-import com.equbik.framework.executions.Execution;
 import com.equbik.framework.models.element_model.Element;
-import com.equbik.framework.models.input_models.Environment;
 import com.equbik.framework.models.output_models.ActionResult;
 import com.equbik.framework.perform.exceptions.ElementActionException;
 import com.equbik.framework.services.StatusMessage;
@@ -28,23 +27,21 @@ public class ElementActionPerform {
      */
 
     private static final Logger logger = Logger.getLogger(ElementActionPerform.class.getName());
-    private final Execution execution;
-    private final Environment environment;
+    private final ExecutorSession execution;
     private final Element element;
     private final Map<String, String> variables;
     private final String action;
     private final Status previousStatus;
     private final ActionRegistry registry;
 
-    public ElementActionPerform(Execution execution, Environment environment, Element element,
+    public ElementActionPerform(ExecutorSession execution, Element element,
                                 Map<String, String> variables, Status status) {
-        this(execution, environment, element, variables, status, ActionRegistry.builtIn());
+        this(execution, element, variables, status, ActionRegistry.builtIn());
     }
 
-    public ElementActionPerform(Execution execution, Environment environment, Element element,
+    public ElementActionPerform(ExecutorSession execution, Element element,
                                 Map<String, String> variables, Status status, ActionRegistry registry) {
         this.execution = execution;
-        this.environment = environment;
         this.element = element;
         this.variables = variables;
         this.action = element.getActionType();
@@ -88,7 +85,7 @@ public class ElementActionPerform {
     }
 
     private ActionContext context(Element contextElement) {
-        return new LegacyActionContext(contextElement, execution, environment, variables);
+        return new LegacyActionContext(contextElement, execution, variables);
     }
 
     private ActionResult skippingPart(ActionResult result) {
