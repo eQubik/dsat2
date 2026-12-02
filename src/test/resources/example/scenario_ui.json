@@ -1,0 +1,17 @@
+{
+  "description": "Example UI scenario: type a query, open a result",
+  "name": "example_ui",
+  "executor": { "name": "selenium", "remote": false },
+  "steps": [
+    {
+      "step_name": "search",
+      "elements": ["open_search", "type_query", "pause"],
+      "variables": { "$QUERY": "dsat", "$SEC": "1" }
+    },
+    {
+      "step_name": "results",
+      "elements": ["result_link", "read_title"],
+      "variables": { "$LINK": "Data Structured" }
+    }
+  ]
+}

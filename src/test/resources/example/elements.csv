@@ -1,0 +1,12 @@
+id,scenario,step,name,marker,action_type,code,value,related_element
+1,example_ui,search,open_search,"//input[@name='q']",1,,,
+2,example_ui,search,type_query,"//input[@name='q']",2,,$QUERY,
+3,example_ui,search,pause,//,8,,$SEC,
+4,example_ui,results,result_link,"//a[contains(text(),'$LINK')]",12,,$LINK,
+5,example_ui,results,read_title,//h1,3,,,
+10,example_api,users,list_users,/api/v1/users,118,,,
+11,example_api,users,create_user,/api/v1/users,119,"{""username"": ""$USERNAME""}",,
+12,example_api,users,get_created,/api/v1/users,120,,,11
+13,example_api,users,update_user,/api/v1/users,121,"{""username"": ""$USERNAME2""}",,11
+14,example_api,users,delete_created,/api/v1/users,122,,,11
+20,example_api,admin,list_users,/api/v1/admin/users,118,,,

@@ -1,0 +1,15 @@
+{
+  "description": "Example API scenario: create a user, read it back, update it, delete it",
+  "name": "example_api",
+  "executor": { "name": "restassured" },
+  "steps": [
+    {
+      "step_name": "users",
+      "elements": ["list_users", "create_user", "get_created", "update_user", "delete_created", "list_users"],
+      "variables": {
+        "$USERNAME": "emil",
+        "$USERNAME2": "emil2"
+      }
+    }
+  ]
+}
