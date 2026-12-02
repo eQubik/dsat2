@@ -57,10 +57,13 @@ has to downcast – the interfaces carry no behaviour. Giving them behaviour is 
 
 ```
 dsat-parent (pom)
-├── dsat-api                  SPI interfaces + canonical models. No third-party test tech.
-├── dsat-core                 Engine + built-in JSON input, CSV elements, JSON report.
-│                             Depends on dsat-api (+ Jackson, commons-csv).
-├── dsat-cli                  Launcher. Depends on core; plug-ins are added as dependencies.
+├── dsat-bom                  Version alignment for every artifact below (decision 9.1).
+├── dsat-api                  SPI interfaces + canonical models. No executor technology.
+│                             Its test-jar holds the action test helper (decision 9.5e).
+├── dsat-core                 Engine, `Dsat` builder (3.4), built-in JSON input, CSV elements,
+│                             JSON report. Depends on dsat-api (+ Jackson, commons-csv).
+├── dsat-cli                  Thin main on top of the builder.
+├── dsat-dist                 Standard bundle: core + cli + Selenium + RestAssured as one fat jar.
 └── plugins/
     ├── dsat-executor-selenium      executor + UI actions
     ├── dsat-executor-restassured   executor + API actions
@@ -69,10 +72,10 @@ dsat-parent (pom)
     └── dsat-report-html / -allure             (later)
 ```
 
-Plug-ins depend on `dsat-api` only, never on `dsat-core`. An executor and its actions ship
-in the same module for now (actions need the executor's session type); they can be split
-later if a third party wants to add actions to an existing executor – the SPI below already
-allows that.
+Plug-ins depend on `dsat-api` only, never on `dsat-core`. An executor and its built-in
+actions ship in the same module for now (actions need the executor's session type). Third
+parties and users do not need to wait for a split: a single action is an `Action` service
+(decision 8.8) in their own project, built against `dsat-api` and the executor plug-in.
 
 ### 3.2 What stays in core ("most basic functions")
 
@@ -91,7 +94,12 @@ action – at least one executor plug-in is always needed.
 
 ### 3.3 Discovery
 
-`java.util.ServiceLoader` over one entry interface:
+`java.util.ServiceLoader` over two kinds of service:
+
+- **`DsatPlugin`** – a bundle that can contribute several things (Selenium registers an
+  executor and its actions);
+- **`Action`** – a single action class annotated with `@DsatAction` (decisions 8.7, 8.8;
+  details in 4.2 and 10.4).
 
 ```java
 public interface DsatPlugin {
@@ -101,26 +109,76 @@ public interface DsatPlugin {
 
 public interface PluginRegistry {
     void executor(ExecutorPlugin executor);
-    void actions(ActionProvider provider);
+    void actions(ActionProvider provider);        // bundles with many actions (see 4.2)
     void elementSource(ElementSourcePlugin source);
     void scenarioSource(ScenarioSourcePlugin source);
     void reporter(ReporterPlugin reporter);
 }
 ```
 
-One plug-in jar can contribute several kinds (Selenium registers an executor and its
-actions). Duplicate ids fail at start-up with both jar names in the message.
+Duplicate plug-in ids fail at start-up with both jar names in the message; so does a
+duplicate action `(executor, name)` from any two sources (decision 9.5a). Everything the
+builder registers programmatically (3.4) goes through the same registries.
 
-A single action does not need a `DsatPlugin` bundle: it can be registered directly as an
-`Action` service (decision 8.7, details in 10.4).
+Delivery follows decision 9.1: plug-ins on the classpath as Maven dependencies (priority 1,
+also inside the `dsat-dist` bundle, priority 2), and the `plugins/` directory (priority 3),
+loaded by one shared parent-first `URLClassLoader`.
 
-Phase A: plug-ins on the classpath (Maven dependencies of `dsat-cli`).
-Phase B: optional `plugins/` directory loaded with a `URLClassLoader`.
+⚠️ The `dsat-dist` fat jar is built with `maven-shade-plugin` and a `ServicesResourceTransformer`.
+Every plug-in carries `META-INF/services/…DsatPlugin` and/or `…Action` files with the same
+names, and these must be **merged**, not overwritten. Verify this on the first two-plug-in
+build (step 8).
 
-⚠️ The fat jar is built with `maven-assembly-plugin`. Each plug-in will carry a
-`META-INF/services/…DsatPlugin` file (and actions one for `…Action`) with the same name, and these must be **merged**, not
-overwritten. Verify this on the first two-plug-in build; `maven-shade-plugin` with
-`ServicesResourceTransformer` is the reliable option if it is not.
+### 3.4 Programmatic entry point: `Dsat.builder()` (decision 8.9)
+
+The builder lives in core and is the single entry point: the CLI main is this builder fed
+from command-line arguments, and tests and embedding use it directly.
+
+Typical Maven project – plug-ins are on the classpath and found by `ServiceLoader`:
+
+```java
+RunResult result = Dsat.builder()
+        .env("dsat/env.json")
+        .scenarios("dsat/scenarios/")      // format chosen by extension / scenario source plug-in
+        .run();
+System.exit(result.exitCode());            // or assert on result in JUnit
+```
+
+Fully programmatic (isolation tests):
+
+```java
+Dsat dsat = Dsat.builder()
+        .discovery(false)                  // ignore ServiceLoader, register everything explicitly
+        .plugin(new SeleniumPlugin())      // a DsatPlugin bundle: executor + its actions
+        .action(MyCustomClick.class)       // metadata read from @DsatAction
+        .action("selenium", "Stub", ctx -> ActionResult.success())  // lambda needs explicit identity
+        .env(Path.of("env.json"))
+        .scenario(definition)              // canonical model from 5.2, no files needed
+        .build();                          // discovers, resolves, validates; nothing opens yet
+RunResult result = dsat.run();
+```
+
+Rules:
+
+- **Discovery is on by default** (8.7). With it on, `.plugin(...)` is normally unnecessary.
+  The same class arriving twice (discovered and registered) collapses silently; a different
+  class with the same `(executor, name)` fails (9.5a).
+- **`discovery(false)`** means nothing is found automatically. Every action must be
+  registered explicitly: a plug-in brings its own actions (`.plugin(...)`), the user's own
+  need `.action(Class)` each (or `.actions(A.class, B.class)`). An unregistered action fails
+  at `build()` with the 9.5f message. For most tests it is simpler to leave discovery on and
+  add only the action under test.
+- **`action(Class)` or a supplier, not an instance.** `ServiceLoader` creates a fresh
+  instance per use, so actions stay stateless and safe for parallel execution. A class
+  without `@DsatAction` is an error; a lambda is registered with an explicit executor and
+  name.
+- **`run()` returns `RunResult`** (status, scenario results, exit code) and never calls
+  `System.exit`; the CLI exits with `result.exitCode()`.
+- **`build()` validates** (8.3 executor names, 9.5f unknown actions, 8.4 duplicate inline
+  names); `build()` without `run()` is a dry run.
+- **Other methods:** `.pluginDir(Path)` (the 9.1 folder, shared parent-first loader),
+  `.listener(RunListener)` for reports in tests, `.classLoader(ClassLoader)` for embedding
+  (the loader is passed to `ServiceLoader` explicitly, not through the thread context).
 
 ---
 
@@ -154,9 +212,9 @@ Effects:
   `SeleniumRemoteConfig`, `RestAssuredConfig`) are the right starting point and move into
   the plug-ins. Local vs remote becomes an internal decision of the Selenium plug-in.
 - **C8** – a scenario selects an executor by its **env.json key**
-  (`"executor": {"name": "chrome-grid"}`). Legacy fallback: if no key matches, resolve by
-  `type` + `remote` as today. This removes the three fixed keys and allows several
-  executors of one type.
+  (`"executor": {"name": "chrome-grid"}`), and only that (decision 8.3). There is no
+  fallback to `type` + `remote`. This removes the three fixed keys and allows several
+  executors of one type. An unknown name fails validation with the list of defined keys.
 - **C6** – core calls `session.close()` in a `finally`; `quit_driver` is evaluated inside the
   Selenium plug-in. This also fixes B3's "browser left open".
 - **B7** disappears: highlight/sleep are read from the config the session was opened with.
@@ -164,17 +222,38 @@ Effects:
 ### 4.2 Actions
 
 ```java
+// Single action: a public class with a public no-arg constructor, annotated and registered
+// as an `Action` service. Core reads the annotation without instantiating the class.
+@Retention(RUNTIME) @Target(TYPE)
+public @interface DsatAction {
+    String executor();                       // executor TYPE, e.g. "selenium"
+    String name();                           // e.g. "VerifyText"
+}
+
 public interface Action {
     ActionResult execute(ActionContext context);
 }
 
 public interface ActionContext {
-    Element element();                       // already substituted copy
+    Element element();                       // already substituted copy, incl. attributes
     <S extends ExecutorSession> S session(Class<S> type);
     ScenarioContext scenario();              // shared data, see 4.3
     Map<String, String> variables();
+    ExecutionInfo info();                    // scenario, step, element and executor names
+    <T> Optional<T> service(Class<T> type);  // extension point: logger, clock, artifact store, ...
 }
 
+public interface ActionResult {
+    static ActionResult success() { … }
+    static ActionResult failed(String message) { … }
+    Status status();
+    String message();
+    Map<String, String> details();           // e.g. exception, actual/expected values
+    List<Attachment> attachments();          // reserved: screenshots, response bodies
+}
+
+// Bundles only (decision 8.8): an executor plug-in that registers many actions by name and
+// needs the `prepare` hook. Registered through `PluginRegistry.actions(...)` (3.3).
 public interface ActionProvider {
     String executorType();                              // which sessions these actions need
     Map<String, Supplier<Action>> actions();            // "ClickElement" -> ClickElement::new
@@ -182,12 +261,38 @@ public interface ActionProvider {
 }
 ```
 
+`Element` stays the existing model class with two changes: `actionType` is the raw name
+string, and it gains `Map<String, String> attributes` with `Optional<String> attribute(String name)`
+(decision 9.5c, see 4.4).
+
 **Registration (decisions 8.7 and 8.8).** A single action is a class implementing `Action`
 and annotated `@DsatAction(executor = "selenium", name = "VerifyText")`; it is discovered as
-an `Action` service and needs no provider class. `ActionProvider` remains for executor
-bundles that register many actions and need the `prepare` hook. An annotated action uses the
-default (no-op) `prepare`. The sketch above predates this split and will be reconciled when
-the interfaces are written in step 1.
+an `Action` service and needs no provider class. An annotated action has no `prepare` step.
+`ActionProvider` remains only for executor bundles that register many actions and need
+`prepare`; the built-in Selenium and REST actions use it in step 2. The builder registers
+actions as a class or supplier (3.4), equivalent to a service entry.
+
+**Contract for action authors (decisions 9.5a–9.5f).**
+
+- **No override.** `(executor, name)` is unique across built-in, plug-in and user actions.
+  A duplicate stops start-up and names both sources (9.5a).
+- **Room to grow (9.5b).** `dsat-api` stays `0.x`. Interfaces gain capabilities through
+  default methods and through `context.service(Type.class)`, so a future screenshot store,
+  logger or metrics service does not change any signature an author already uses.
+  `ActionResult.details()` and `attachments()` exist from the start so reports can show more
+  later. `@DsatAction` may later get optional members (`description`, declared attributes
+  for validation and documentation); core reads only `executor` and `name` at first.
+- **Attributes (9.5c).** `Element.attribute("name")` returns `Optional<String>`. Values are
+  strings, substituted like `value` and `marker` (4.3). Known fields (`marker`, `value`, `code`)
+  stay first-class; attributes are for anything plug-in-specific.
+- **Failures (9.5d).** Return `ActionResult.failed(message)` or throw: core turns an
+  exception into the same Failed result and records it in `details()`.
+- **Testing (9.5e).** An action is a plain class: a test creates an `ActionContext` with a
+  fake session and an element and calls `execute`; the builder (3.4) runs it through core.
+- **Errors (9.5f).** Resolution is checked before any executor opens; messages list known
+  actions and point to another executor when the name exists there.
+
+**Resolution rules.**
 
 - **Identity.** Actions are identified by **name**, qualified by executor type when needed:
   `ClickElement` or `selenium:ClickElement`. The `action_type` column holds a name.
@@ -273,8 +378,10 @@ public interface ElementSource extends AutoCloseable {
 The source only reads rows. Indexing by `(scenario, step, name)`, the unmatched-name error
 (B4) and action resolution are done once in core, so `AdapterCSV`/`AdapterSQL`,
 `CSVElementsPerStep`/`SQLElementsPerStep` and `AdapterMethods` collapse into one core class.
-`Element.actionType` becomes the raw string; add `Map<String, String> attributes` so a
-source can carry plug-in-specific columns (e.g. `expected` status) without changing the model.
+`Element.actionType` becomes the raw string; `Element.attributes` (`Map<String, String>`,
+decision 9.5c) lets a source carry plug-in-specific values (e.g. `expected` status) without
+changing the model. In CSV they come from an optional trailing `attributes` column
+(`key=value;key2=value2`).
 
 ### 4.5 Reports
 
@@ -317,7 +424,8 @@ record SuiteDefinition(String name, List<ScenarioDefinition> scenarios) {}
 record ScenarioDefinition(
         String name,
         String description,
-        ExecutorRef executor,              // name (+ legacy remote flag)
+        ExecutorRef executor,              // env.json key only (decision 8.3)
+        List<InlineElement> elements,      // optional scenario-level definitions (decision 8.4)
         List<StepDefinition> steps,
         Map<String, String> variables,     // scenario-level defaults, optional
         List<String> dependsOn,            // see PARALLEL_EXECUTION_PROPOSAL
@@ -336,9 +444,22 @@ After resolution every `StepItem` is an `Element`, and core runs
 
 **Inline has priority over storage (decision 8.4).** An `InlineElement` is used as written
 and the element source is not consulted for it, even if the source holds an element with the
-same scenario, step and name. Only `ElementRef` items are looked up. A scenario made only
-of inline elements needs no element source at all, so the `adapter` section of env.json
-becomes optional.
+same scenario, step and name. A scenario made only of inline elements needs no element
+source at all, so the `adapter` section of env.json becomes optional.
+
+**Scenario-local dictionary (decision 8.4).** Every named inline element of a scenario –
+whether written in a step or in the optional scenario-level `elements` list – is registered
+in that scenario's dictionary and can be referenced by name from any step of the same
+scenario. An `ElementRef` is resolved in this order: (1) the scenario's dictionary,
+(2) storage, by scenario, step and name. Rules:
+
+- A name defined inline twice in one scenario is a validation error (it would be ambiguous);
+  definition order does not matter, because the whole scenario is resolved before it runs.
+- A dictionary entry replaces a stored element as a whole, and for any step of the scenario
+  that references the name, not only the step where it was written.
+- The dictionary is local: another scenario cannot see it. Each use is a separate copy, so
+  substitution (4.3) is done with the variables of the step that uses it; its output keys
+  are overwritten by each later run of the same element.
 
 ### 5.3 SPI
 
@@ -396,15 +517,15 @@ split comes last** – it is mechanical once the imports are clean, and painful 
 | # | Step | Removes | Done when |
 |---|---|---|---|
 | 0 | **Safety net.** Commit a small example (env + scenario + elements) under a non-ignored path. Characterisation tests for CSV loading, element-per-step filtering and the current substitution rules. | – | `mvn test` runs something on a fresh clone |
-| 1 | **`api` package.** Add the interfaces from section 4 and `DsatPlugin`/`PluginRegistry` under `com.equbik.dsat.api` (decision 8.5). No behaviour change. | – | Compiles; nothing uses it yet |
+| 1 | **`api` package.** Add the interfaces from section 4 (including the action contract in 4.2: `Action`, `@DsatAction`, `ActionContext`, `ActionResult`, `Element.attributes`) and `DsatPlugin`/`PluginRegistry` under `com.equbik.dsat.api` (decisions 8.5, 9.5). No behaviour change. | – | Compiles; nothing uses it yet |
 | 2 | **Action registry + legacy bridge.** Two in-module providers (`SeleniumActions`, `RestActions`) wrapping existing classes (4.2). `ElementActionPerform` uses the registry. Adapters keep the raw `action_type`; delete `StaticVariables.action`; convert the sample data from numbers to names. | C1, C4, C11, B1 | No `Class.forName`/`instanceof` in `ElementActionPerform` |
-| 3 | **Executor SPI.** `SeleniumBrowser`/`RestAssuredSetup` implement `ExecutorSession`; merge `Selenium`/`RestAssured` executors into `ExecutorPlugin`s; raw executor config; lookup by env key with legacy fallback; `close()` in `finally`. | C6, C7, C8, C9, B3 (cleanup), B7 | `Environment.Executor` has only `type` + raw node |
+| 3 | **Executor SPI.** `SeleniumBrowser`/`RestAssuredSetup` implement `ExecutorSession`; merge `Selenium`/`RestAssured` executors into `ExecutorPlugin`s; raw executor config; lookup by env key only (no `type` + `remote` fallback); `close()` in `finally`. | C6, C7, C8, C9, B3 (cleanup), B7 | `Environment.Executor` has only `type` + raw node |
 | 4 | **Context + generic substitution.** `ScenarioContext` replaces `StaticVariables` state; substitution on element copies; REST url/token logic moves to `RestActions.prepare`. Coordinate with the parallel-execution proposal – same work. | C2, C3, C5 | `StepActionPerform` contains no action codes; `StaticVariables` deleted or stateless |
-| 5 | **Element source SPI.** CSV (built into core) and SQLite (plug-in) become `ElementSourcePlugin`s; single core indexer; fail on unmatched names. | C10, B4 | No `if csv / else if db` in core |
-| 6 | **Canonical input + scenario source SPI.** Models from 5.2, JSON as the first `ScenarioSourcePlugin`, resolve/bind/validate pipeline, `Launcher` usage message. | C12, B5, B10, B11 | A second scenario format can be added without touching core (prove with a throw-away YAML or CSV source in tests) |
+| 5 | **Element source SPI.** CSV (built into core, with the optional `attributes` column – decision 9.5c) and SQLite (plug-in) become `ElementSourcePlugin`s; single core indexer; fail on unmatched names. | C10, B4 | No `if csv / else if db` in core |
+| 6 | **Canonical input + scenario source SPI.** Models from 5.2 (including the scenario-local element dictionary, decision 8.4), JSON as the first `ScenarioSourcePlugin`, resolve/bind/validate pipeline, `Launcher` usage message. Also the `Dsat` builder and `RunResult` (3.4, decision 8.9); the CLI becomes a thin main on top of it. | C12, B5, B10, B11 | A second scenario format can be added without touching core (prove with a throw-away YAML or CSV source in tests) |
 | 7 | **Reporter SPI.** `RunListener`, built-in JSON reporter, status roll-up, non-zero exit code. | C13 | Report written even when a scenario throws |
-| 8 | **Maven split.** Parent pom, `dsat-api`, `dsat-core`, `dsat-cli`, three plug-in modules (Selenium, RestAssured, SQLite) under `com.equbik.dsat.*`; `ServiceLoader`; fat-jar service-file merge check. Add a build rule (ArchUnit test or Maven Enforcer banned dependencies) that core has no Selenium/RestAssured/SQLite. `com.equbik.experiments` is not migrated (decision 8.6). | – | Section 1 "test of success" passes |
-| 9 | **External `plugins/` directory** (optional). | – | A jar dropped in the folder adds an action without rebuilding |
+| 8 | **Maven split and standard bundle** (decision 9.1, priorities 1 and 2). Parent pom, `dsat-bom`, `dsat-api`, `dsat-core`, `dsat-cli` (arguments, non-zero exit code), three plug-in modules (Selenium, RestAssured, SQLite) under `com.equbik.dsat.*`; `ServiceLoader`; `dsat-dist` fat jar (shade with services merge, check that all service files survive); release pipeline. Add a build rule (ArchUnit test or Maven Enforcer banned dependencies) that core has no Selenium/RestAssured/SQLite. `com.equbik.experiments` is not migrated (decision 8.6). | – | Section 1 "test of success" passes |
+| 9 | **External `plugins/` directory** (decision 9.1, priority 3). Plug-in loader, parent-first shared classloader, API version check, duplicate-name error, start-up listing (details in 9.1). | – | A jar dropped in the folder adds an action without rebuilding |
 
 Steps 2 and 3 deliver the action/executor bridging you asked for; step 6 delivers the input
 structure. Steps 2–5 are independent enough to reorder, but 4 is easier after 2 and 3.
@@ -426,6 +547,7 @@ the plug-ins when you rework actions: B2, B6, B8, B9, B12, B14 and assertion act
 |---|---|
 | Refactoring with no tests | Step 0 first; keep each step behaviour-preserving |
 | Existing CSV/DB data uses numeric codes, which stop working (decision 8.2) | One-time conversion to names in step 2; a numeric `action_type` fails validation with the element id and the name to use |
+| Existing scenarios use `executor.remote` and may rely on picking by type (decision 8.3) | Hard break by design. Scenarios use the env key; the Selenium plug-in's own config says local or remote. Validation names the unknown executor and lists the defined ones |
 | Substitution semantics change subtly | Characterisation tests; keep `$NAME` syntax |
 | SPI designed before a second implementation exists | Keep `dsat-api` at `0.x` and expect one breaking revision after the first new executor or input format |
 | Over-splitting modules | Executor + its actions stay in one module until there is a real need |
@@ -435,8 +557,13 @@ the plug-ins when you rework actions: B2, B6, B8, B9, B12, B14 and assertion act
 
 ## 8. Decisions
 
-Status as of December 2, 2026. Items 8.1–8.6 keep the numbers of the original list; 8.7 and
-8.8 were added on December 2 (history in section 10).
+Status as of December 2, 2026. Items 8.1–8.6 keep the numbers of the original list; 8.7–8.9
+were added on December 2 (history in section 10). Item 9.1 and items 9.5a–9.5f keep their numbers from the
+section 9 example they came from. **All items are decided; nothing is open.**
+
+Backward compatibility is not a goal: the flow is being rewritten on the existing basic
+principles, so old scenario and element formats are not supported where they conflict with
+the new design (8.2, 8.3).
 
 ### Decided
 
@@ -444,29 +571,43 @@ Status as of December 2, 2026. Items 8.1–8.6 keep the numbers of the original 
 |---|---|---|---|
 | 8.1 | What ships in core | **CSV element source is part of core**, together with JSON input and JSON report, so core is usable on its own (plus one executor plug-in). | No `dsat-elements-csv` module; commons-csv is a core dependency; SQLite stays a plug-in (3.1, 3.2, steps 5 and 8). |
 | 8.2 | Action identity | **Names only.** Numeric codes and their ranges are history; no aliases. | `legacyCodes()` removed from the SPI; B1 disappears; existing CSV/SQLite rows need a one-time conversion to names (4.2, step 2, section 7). |
-| 8.4 | Inline elements | **Allowed. Inline elements have priority over storage.** | Priority rule added to 5.2; the `adapter` section of env.json becomes optional. |
+| 8.3 | Executor selection | **By env.json key only.** A scenario names an executor entry (`"executor": {"name": "chrome-grid"}`). The old `type` + `remote` selection is **not supported** – no fallback, no compatibility shim. Whether an executor is local or remote is the Selenium plug-in's own config. | 4.1 (C8), `ExecutorRef` in 5.2 holds only the name, step 3 and section 7. B7 disappears; the fixed keys `selenium.local` / `selenium.remote` / `restassured` are removed. |
+| 8.4 | Inline elements | **Allowed. Inline elements have priority over storage**, and an inline element is **reusable by name within its scenario** (scenario-local dictionary, searched before storage). | Priority and dictionary rules in 5.2; the `adapter` section of env.json becomes optional; example in 9.7. |
 | 8.5 | Package naming | **`com.equbik.dsat.*`** for the new modules. | API package is `com.equbik.dsat.api` (step 1, step 8, 9.5). |
 | 8.6 | `com.equbik.experiments` | **Skipped for now.** Not migrated, not reused, left where it is. | Out of scope for steps 0–9. The `dependsOn` field in 5.2 stays in the model but nothing acts on it until the parallel-execution proposal is taken up. The typed configs in `framework/environments` are not part of `experiments` and are still used in step 3. |
 | 8.7 | Action registration mechanism | **`java.util.ServiceLoader` is the foundation contract and is fixed from the start.** Convenience layers sit on top and the user chooses per project: an annotation processor that generates the service file (planned, can ship after the first release), and programmatic registration `Dsat.builder().action(...)` (wanted early, for tests). Runtime classpath scanning is not planned. | 3.3 and 4.2 (single actions are registered as an `Action` service; bundles use `DsatPlugin`). Details and the META-INF rules are in 10.4. |
-| 8.8 | Action annotation and service split | **Agreed (December 2).** `@DsatAction(executor, name)` is the metadata core reads from `ServiceLoader.Provider.type()` without instantiating the class. `Action` (a single action) stays a separate service from `DsatPlugin` (bundles: executors, reporters, element and scenario sources). | Step 1 defines `Action`, `@DsatAction` and `DsatPlugin` under `com.equbik.dsat.api`. `ActionProvider` stays only for executor bundles (see the note in 4.2). 9.5 has to be rewritten on this basis. |
+| 8.8 | Action annotation and service split | **Agreed (December 2).** `@DsatAction(executor, name)` is the metadata core reads from `ServiceLoader.Provider.type()` without instantiating the class. `Action` (a single action) stays a separate service from `DsatPlugin` (bundles: executors, reporters, element and scenario sources). | Step 1 defines `Action`, `@DsatAction` and `DsatPlugin` under `com.equbik.dsat.api`. `ActionProvider` stays only for executor bundles (see 4.2). 9.5 was rewritten on this basis. |
+| 9.1 | How a user gets the framework | **Accepted (December 2), in priority order:** (1) **Maven artifacts** – core and plug-ins as separate artifacts under one `dsat-bom`; (2) **standard bundle** – a prebuilt fat jar (core + CLI + Selenium + RestAssured); (3) **`plugins/` folder** – extra plug-in jars next to the bundle, loaded by core. **Later stages:** (4) installer CLI (`dsat plugin add …`), (5) Docker images. Repository: one multi-module repository first; split plug-ins out around 1.0. Plug-in jars are loaded by one shared parent-first classloader. | Step 8 delivers priorities 1 and 2; step 9 is no longer optional and delivers priority 3 (see steps 8 and 9 and 9.1). Options 4 and 5 build on 2 and 3 and are not scheduled. |
+| 9.5a | User action vs built-in | **No override.** A user action can never replace a built-in one. | A duplicate `(executor, name)` from any two sources – built-in, plug-in or user jar – fails start-up and names both sources. Qualified names (`selenium:Name`) only separate different executors. |
+| 9.5b | Foundation for future extensions | **Yes.** The action API is built to grow without breaking authors: new capabilities arrive as services (`context.service(...)`) and default methods, never as changed signatures; `ActionResult` reserves details and attachments; `@DsatAction` reserves optional members. | 4.2 "Contract for action authors"; step 1. |
+| 9.5c | Free-form extra parameters | **Yes**, as `Element.attributes` (`Map<String, String>`), already planned in 4.4. Does not conflict with 8.1–8.8: element sources carry them, inline elements declare them, generic substitution applies to their values (4.3), and an inline element replaces a stored one as a whole including attributes (8.4). | 4.2, 4.4; in CSV an optional trailing `attributes` column with `key=value;key2=value2` (position fixed in step 5). |
+| 9.5d | Failure semantics | **Both are allowed.** An action may return `ActionResult.failed(...)` or throw. Core converts any exception into the same Failed result, with the exception recorded in the result details. | 4.2; removes the repeated try/catch from actions. |
+| 9.5e | Testability | **Yes.** An action must be testable without a browser or a full run: the builder (8.7) plus a fake `ExecutorSession`, and a small test helper that runs one action on one element, shipped as a test-jar of `dsat-api` (no extra module). | Step 1 (API) and step 8 (test-jar). |
+| 9.5f | Error messages | **Yes.** Unknown or forgotten actions are reported at validation time, before any executor opens: `unknown action 'X' for executor 'web' (selenium). Known: …`, with a hint when the name exists for another executor. | 4.2 (C1), 10.3 gaps. |
+| 8.9 | Builder contract | **Agreed (December 2).** `Dsat.builder()` is the single programmatic entry point (the CLI is built on it): discovery on by default with `discovery(false)` for isolation; `action(Class)` / supplier / explicit-identity lambda, no instances; `run()` returns `RunResult` and never exits the JVM; `build()` validates. | 3.4; step 6 (builder, `RunResult`) and step 8 (CLI on top of it). |
 
 ### Left to decide
 
-| # | Topic | State | Blocks |
-|---|---|---|---|
-| 8.3 | **Executor selection** – by env.json key (with `type` + `remote` as fallback), or `type` + `remote` only as today. | Open; to be discussed again. Both variants are shown in 9.7. | Step 3 (executor lookup) and the `ExecutorRef` shape in 5.2. Steps 0–2 are not affected. |
-| 9.1 | **How a user gets and assembles the framework** (Maven dependencies, `plugins/` folder, bundles). | TODO – the author has his own proposal. The current 9.1 text is a placeholder. Options already compared are in 10.1–10.3, including a leaning towards one multi-module repository with Maven artifacts as the foundation (not confirmed). | Steps 8 and 9. |
-| 9.5 | **How a user adds own actions to an existing executor** (project set-up, registration, packaging). | TODO, narrowed by 8.7 and 8.8: registration and annotation are decided, but the draft in 9.5 still shows the older `DsatPlugin` + `ActionProvider` form and must be rewritten on that basis. Walk-through in 10.3. | Public plug-in API shape; ties to 9.1 for packaging. |
+Nothing. All questions raised so far are decided, and the author has no further proposal
+(December 2). Remaining work is implementation (section 6); details of the API shapes are
+finalised while writing the interfaces in step 1.
 
-Details that follow from the decisions above and still need a short confirmation:
+Details confirmed by the author on December 2:
 
-- **8.2 – migration.** I read "numbers left in history" as *no numeric aliases at all*. If
-  existing element tables should keep loading without conversion, that needs a different
-  decision.
-- **8.4 – scope of the priority rule.** Recorded as: an inline element replaces a stored
-  element with the same scenario, step and name as a whole (no field-by-field merge). Not
-  decided: whether an inline definition can also be referenced by name from other steps of
-  the same scenario (a scenario-local dictionary that is searched before storage).
+- **8.3 – details.** (a) A scenario that still carries `executor.remote` is rejected by
+  validation with a clear message, not silently ignored. (b) `executor` may be omitted when
+  `env.json` defines exactly one executor; with several defined, omitting it is a validation
+  error that lists the keys.
+- **8.2 – migration.** Treated as confirmed by the statement that backward compatibility is
+  not a goal: no numeric aliases, existing element tables get a one-time conversion.
+- **Attributes in CSV (9.5c).** Called `attributes`: an optional trailing column
+  `attributes` holding `key=value;key2=value2` (inline JSON elements use an `attributes`
+  object). Values are strings; typing is the action's job. The column position is fixed in
+  step 5.
+- **Plug-in classloader (9.1).** One shared parent-first loader for all plug-in jars.
+- **Test helper packaging (9.5e).** Part of `dsat-api` as a test-jar (no extra module).
+- **8.4 – scenario-local dictionary.** An inline element is reusable by name within its
+  scenario; details in 5.2 and 9.7.
 
 ---
 
@@ -474,15 +615,39 @@ Details that follow from the decisions above and still need a short confirmation
 
 How the framework would be used once sections 3–6 are implemented. **Nothing below exists
 yet**: artifact names, the `reports` key and the YAML layout are illustrations of this
-proposal. The examples follow the decisions recorded in section 8; 9.1 and 9.5 are still
-open, and the one open design choice (8.3) is shown both ways in 9.7.
+proposal. The examples follow the decisions recorded in section 8; nothing is left open there.
 
-### 9.1 Getting the framework — TODO (decision pending)
+### 9.1 Getting the framework (decided – priorities)
 
-> **TODO:** not agreed. The author has a separate proposal for how the framework is
-> obtained and assembled. The text below is a placeholder and will be replaced.
+A user picks the core and only the plug-ins needed. Delivery priorities (decision 9.1):
 
-A user picks the core and only the plug-ins needed. Two ways to assemble them:
+| Priority | Way | Available after | For whom |
+|---|---|---|---|
+| 1 | Maven artifacts (`dsat-bom` + core + plug-ins) | step 8 | Java teams; also the base for everything below |
+| 2 | Standard bundle jar (core + CLI + Selenium + RestAssured) | step 8 | People who only edit CSV/JSON |
+| 3 | Bundle + `plugins/` folder | step 9 | Adding own or third-party plug-ins without a build tool |
+| later | Installer CLI, Docker images | not scheduled | Build on 2 and 3 |
+
+What has to be built for each priority:
+
+- **1 – Maven.** Separate artifacts, `dsat-bom` for aligned versions, publishing to a Maven
+  repository (Maven Central or GitHub Packages – to be chosen in step 8).
+- **2 – Bundle.** A `dsat-dist` module built with `maven-shade-plugin`
+  (`ServicesResourceTransformer` to merge `META-INF/services`, signature files excluded,
+  multi-release entries kept, `Main-Class` set); a CLI in core with arguments and a
+  non-zero exit code on failed scenarios; Selenium Manager and a logging binding inside the
+  bundle; CI that attaches the jar to a release for each tag.
+- **3 – `plugins/` folder.** A plug-in loader in core (`plugins/*.jar` next to the bundle,
+  or a path from `--plugins` / `Dsat.builder().pluginDir(...)`); one `URLClassLoader` for
+  all plug-in jars, **parent-first** so API and Selenium types come from the bundle;
+  `ServiceLoader.load(..., thatLoader)` with an explicit loader; plug-in jars are thin
+  (`provided` scope for `dsat-api` and executor plug-ins); the `dsat-api` version the
+  plug-in was built against is declared in its manifest and checked at start-up; a duplicate
+  action name from two jars is an error naming both jars; start-up lists loaded plug-ins and
+  their files. The plug-in loader is **one shared parent-first loader** for all plug-in jars
+  (decided), not one loader per jar.
+
+The two ways below are the forms of priorities 1 and 2–3.
 
 **A. Maven project (available after step 8).** The user's `../pom.xml` is the "construction kit":
 
@@ -621,72 +786,69 @@ public class TmsReporter implements ReporterPlugin {
 Packaged as in 9.5 and enabled with `{ "type": "tms", "url": "...", "token": "${env:TMS_TOKEN}" }`.
 No test, scenario or core code changes.
 
-### 9.5 Case: adding own actions to Selenium — TODO (decision pending)
-
-> **TODO:** not agreed. The steps below are an early draft. Since then, 8.7 and 8.8 settled
-> the registration (`ServiceLoader`, `@DsatAction`, an `Action` service separate from
-> `DsatPlugin`), so steps 3–4
-> below (a `DsatPlugin` class plus a hand-written services file) describe only the manual
-> variant. A shorter flow is in 10.3. To be rewritten together with 9.1.
+### 9.5 Case: adding own actions to Selenium (decided: 8.7, 8.8, 9.1, 9.5a–9.5f)
 
 The user needs an action the Selenium plug-in does not have – for example comparing an
-element's text with an expected value.
+element's text with an expected value, optionally ignoring case.
 
-1. Create a small Java project depending on `dsat-api` and `dsat-executor-selenium`
-   (both `provided` scope).
-2. Write the action:
+1. **Project.** Two ways, matching the delivery priorities in 9.1:
+   - *Maven project (priority 1):* the user's own project depends on `dsat-bom`, core and
+     `dsat-executor-selenium` and has its own test or main to run scenarios.
+   - *Bundle + `plugins/` (priority 3):* a small project with `dsat-api` and
+     `dsat-executor-selenium` in `provided` scope that builds one thin jar for the folder.
+2. **Write the action.** One class, no provider, no plug-in class:
 
    ```java
+   @DsatAction(executor = "selenium", name = "VerifyText")
    public class VerifyText implements Action {
        @Override
-       public ActionResult execute(ActionContext context) {
-           SeleniumBrowser browser = context.session(SeleniumBrowser.class);
-           Element element = context.element();
-           String actual = browser.getWait()
-                   .until(ExpectedConditions.visibilityOfElementLocated(By.xpath(element.getMarker())))
-                   .getText();
-           boolean matches = actual.equals(element.getValue());
-           return new ActionResult().standard(
-                   matches ? Status.Success : Status.Failed,
-                   "expected '" + element.getValue() + "', actual '" + actual + "'");
+       public ActionResult execute(ActionContext ctx) {
+           var browser = ctx.session(SeleniumSession.class);
+           Element element = ctx.element();
+           String actual = browser.find(element.getMarker()).getText();
+           boolean ignoreCase = Boolean.parseBoolean(element.attribute("ignoreCase").orElse("false"));
+           boolean matches = ignoreCase ? actual.equalsIgnoreCase(element.getValue())
+                                        : actual.equals(element.getValue());
+           return matches
+                   ? ActionResult.success()
+                   : ActionResult.failed("expected '" + element.getValue() + "', got '" + actual + "'");
        }
    }
    ```
 
-3. Register it:
+   Throwing instead of returning `failed(...)` gives the same Failed result (9.5d).
+3. **Register it** (8.7) – one of:
+   - the annotation processor generates `META-INF/services/com.equbik.dsat.api.Action`
+     (once it exists);
+   - one line in that file by hand: `com.mycompany.dsat.VerifyText`;
+   - `Dsat.builder().action(VerifyText.class)` in code (3.4), which suits tests.
+4. **Use it** like any built-in action, with a free-form attribute (9.5c):
 
-   ```java
-   public class MyActionsPlugin implements DsatPlugin, ActionProvider {
-       public String id() { return "my-selenium-actions"; }
-       public void register(PluginRegistry registry) { registry.actions(this); }
-
-       public String executorType() { return "selenium"; }
-       public Map<String, Supplier<Action>> actions() {
-           return Map.of("VerifyText", VerifyText::new);
-       }
-   }
+   ```json
+   { "name": "greeting", "action": "VerifyText", "marker": "//h1[@id='hello']",
+     "value": "welcome $USER", "attributes": { "ignoreCase": "true" } }
    ```
 
-4. Add one line to `src/main/resources/META-INF/services/com.equbik.dsat.api.DsatPlugin`:
+   In a CSV element row the same attribute goes into the optional `attributes` column
+   (`ignoreCase=true`; position fixed in step 5). `$USER` is substituted by core before the
+   action runs; the action contains no substitution code. Compare with today's three-step
+   procedure in the overview ("Adding a Custom Action"), which requires editing
+   `StaticVariables` and `StepActionPerform` inside the framework.
+5. **Test it without a browser** (9.5e): create an `ActionContext` with a fake session and an
+   element, call `execute`, assert the result.
+6. **Package and run.** Maven project: run from the project (`Dsat.builder()…run()` or the
+   CLI main). Bundle: build the jar, copy it to `plugins/`, run `java -jar dsat.jar …`;
+   start-up lists the plug-in jar and the `VerifyText` action.
 
-   ```
-   com.mycompany.dsat.MyActionsPlugin
-   ```
+What the user sees when something is wrong (9.5a, 9.5f):
 
-5. Build the jar and add it next to the other plug-ins (9.1).
-6. Use it like any built-in action:
-
-   ```csv
-   30,login_ui,main_page,greeting,"//h1[@id='hello']",VerifyText,,Welcome $USER,
-   ```
-
-`$USER` is substituted by core before the action runs; the action contains no substitution
-code. Compare with today's three-step procedure in the overview ("Adding a Custom Action"),
-which requires editing `StaticVariables` and `StepActionPerform` inside the framework.
-
-If two plug-ins register the same action name for the same executor, start-up fails and
-names both jars; the user then refers to them as `my-selenium-actions:VerifyText`-style
-qualified names or removes one.
+- Forgotten registration: `scenario login_ui, step main_page, element greeting: unknown
+  action 'VerifyText' for executor 'web' (selenium). Known: ClickElement, GetSimpleText, …`
+- Name used with the wrong executor: `…action 'VerifyText' exists for executor 'selenium'
+  but element is run by 'staging-api' (restassured)`.
+- A second jar defining `VerifyText` for Selenium, or a user action named like a built-in
+  one: `duplicate action selenium:VerifyText: dsat-executor-selenium.jar and
+  my-actions.jar`. Nothing runs until one is removed.
 
 ### 9.6 Case: another input format
 
@@ -733,8 +895,10 @@ SQLite or inline.
 
 A custom action (9.5) has a name only.
 
-**Decision 8.3 (open) – how a scenario selects its executor.**
-By env.json key (proposed) – several executors of one type are possible:
+**Decision 8.3 (decided) – a scenario selects its executor by env.json key.**
+
+Several executors of one type are possible; `remote` is just a field of the Selenium
+plug-in's own config:
 
 ```json
 "executor": {
@@ -748,15 +912,13 @@ By env.json key (proposed) – several executors of one type are possible:
 "executor": { "name": "chrome-grid" }
 ```
 
-By type + remote (today, kept as fallback):
-
-```json
-"executor": { "name": "selenium", "remote": true }
-```
-
-This still works for existing scenarios, but cannot distinguish `staging-api` from
-`prod-api`: the first `restassured` entry wins, as it does today. If the key-based option
-is rejected, running the same scenarios against two APIs needs two env files.
+The old form `"executor": { "name": "selenium", "remote": true }` is not supported. A name
+that is not a key of `env.json` fails validation before anything runs (as does a leftover
+`remote` field); `executor` can be left out when exactly one executor is defined. Example:
+`scenario login_ui: executor 'selenium' not found; defined: chrome-local, chrome-grid, staging-api, prod-api`.
+The same scenarios can be run against staging and prod with two env files, as before; several
+executors of one type in one `env.json` are for runs where scenarios use different targets
+(e.g. two browsers, or two API hosts).
 
 **Decision 8.4 (decided) – inline elements, with priority over storage.**
 
@@ -778,6 +940,26 @@ this scenario and step, that row is ignored. `get_all` is a reference and comes 
 `elements.csv`. A scenario with inline elements only needs core + one executor and no
 `adapter` section in env.json (the example above is YAML, which needs the YAML plug-in;
 the built-in JSON input would accept the same structure).
+
+**Reuse within a scenario.** A named inline element can be referenced from other steps of
+the same scenario, so it is written once:
+
+```yaml
+scenarios:
+  - name: health_check
+    executor: users-api
+    steps:
+      - name: before
+        elements:
+          - { name: health, action: GETRequest, marker: /actuator/health }
+      - name: after
+        elements:
+          - get_all
+          - health                        # the inline definition above, not storage
+```
+
+`health` in step `after` resolves to the inline definition from step `before`, not to a
+stored `health` row. Defining `health` inline twice in this scenario is a validation error.
 
 The cost: element definitions can now live in two places, so "describe once in the table,
 reuse everywhere" becomes a team convention rather than something the framework enforces.
@@ -806,10 +988,17 @@ Five options were compared. They are not mutually exclusive.
 | 4 | CLI that installs plug-ins (`dsat plugin add selenium`) | Best experience; can check compatibility | Needs a registry or Maven Central resolution; most work |
 | 5 | Docker images (per executor, or plug-ins mounted as a volume) | Good for CI; solves browser/driver set-up | Complements the others, does not replace local use |
 
-**Leaning (not decided – 9.1 awaits the author's own proposal):** publish the modules as
-Maven artifacts (option 2) because every other option is built from them; add option 3 and a
-prebuilt "standard" bundle (option 1) for non-developers; defer option 4 until there are
-enough plug-ins; add option 5 when CI work starts.
+**Decided (9.1, December 2):** publish the modules as Maven artifacts (option 2) because
+every other option is built from them (priority 1); a prebuilt standard bundle (option 1,
+priority 2); the `plugins/` folder (option 3, priority 3). Options 4 and 5 are left for
+later stages.
+
+Follow-up question: does option 4 come from option 2? Answer: it needs the bundle's CLI
+(from the bundle) as host and the `plugins/` folder (priority 3) as the place to put jars;
+the extra work is a plug-in source (Maven Central coordinates or an index file), version
+resolution against the API version check, and handling a plug-in's own dependencies. It adds
+little on top of priorities 2 and 3, so it can wait. Docker (option 5) needs only the bundle,
+plus the `plugins/` folder if it should be mounted as a volume.
 
 ### 10.2 Separate Maven artifacts vs separate projects
 
@@ -825,7 +1014,7 @@ separately?
   third parties, but every API change becomes a multi-step process and a
   plug-in/core compatibility matrix is needed.
 
-**Leaning (not confirmed):** start with one multi-module repository, because the API will
+**Accepted together with 9.1:** start with one multi-module repository, because the API will
 still change while the first plug-ins are extracted; split a plug-in out around 1.0 or when
 someone outside the project maintains it – cheap later because the module boundaries already
 exist. Third-party plug-ins are separate projects from day one and depend on the published
@@ -863,8 +1052,8 @@ An inline element in the scenario then refers to it by name:
 `{ "name": "greeting", "action": "VerifyText", "marker": "//h1", "value": "Example Domain" }`.
 
 Run: `mvn compile exec:java -Dexec.mainClass=com.equbik.dsat.cli.Launcher -Dexec.args="dsat/env.json dsat/hello.json"`,
-or a shaded jar (`mvn package`, `java -jar`), or from a JUnit test through `Dsat.run(...)`
-asserting the exit code. At start-up the framework prints the plug-ins and actions it found.
+or a shaded jar (`mvn package`, `java -jar`), or from a JUnit test through `Dsat.builder()…run()`
+(3.4) asserting `RunResult.exitCode()`. At start-up the framework prints the plug-ins and actions it found.
 
 **Gaps this walk-through exposed** (the snippet uses APIs that do not exist yet):
 
@@ -888,7 +1077,7 @@ implementation class names. It can be avoided.
 |---|---|---|
 | A. Manual services file | Create `src/main/resources/META-INF/services/com.equbik.dsat.api.Action`, one fully-qualified class name per line | No extra dependency. The file name must equal the interface name and the class needs a public no-arg constructor. A typo gives a `ServiceConfigurationError` or a silently missing action. |
 | B. Annotation processor | Add `dsat-processor` (provided/processor scope) and annotate the class | Generates the file at compile time (AutoService-style); the user never touches META-INF. |
-| C. Programmatic | `Dsat.builder().action(new VerifyText()).run(args)` in the user's own `main` or test | No META-INF at all; also makes core testable without service files. |
+| C. Programmatic | `Dsat.builder().action(VerifyText.class)…run()` in the user's own `main` or test (final form in 3.4) | No META-INF at all; also makes core testable without service files. |
 | D. Runtime classpath scanning | – | Slow and fragile; not planned. |
 
 Points worth remembering:
@@ -920,3 +1109,72 @@ be decided from the start?
 
 Agreed afterwards as decision 8.8: the annotation is `@DsatAction(executor, name)` and
 `Action` stays a separate service from `DsatPlugin`.
+
+### 10.6 Executor selection (8.3)
+
+**Background.** Today the keys of `env.json`'s `executor` map are ignored: core picks the
+first entry by `type` and `remote` and builds fixed composite keys (`selenium.local`,
+`selenium.remote`, `restassured`). That is coupling C8 and it puts a Selenium-only flag
+(`remote`) into the core scenario model.
+
+| Option | Selection | Verdict |
+|---|---|---|
+| A | `type` + `remote` (today) | One executor per kind; core must know every executor's flags (Playwright, Appium would add more). Contradicts the goal of a plug-in-agnostic core. |
+| B | By env.json key | Core only matches a name to a config; the plug-in interprets its own config. Several executors of one type; fits the executor SPI in 4.1; B7 disappears. **Chosen.** |
+| C | Key first, fallback to type (+`remote`) | Two code paths and a precedence rule (`"selenium"` can be both a key and a type); keeps `remote` in the model or needs a loader-only shim. Not chosen. |
+| D | `executor` optional when exactly one is defined | Independent convenience, useful with inline-only scenarios. **Accepted** on top of B. |
+
+**What B changes for existing files.** Scenarios keep working only if `executor.name`
+matches an `env.json` key (today only `AWebElement` reads a key, the literal `selenium`).
+What breaks is `executor.remote` in scenarios and `env.json` files with two Selenium
+entries that relied on the flag to choose. The breakage was accepted: the flow is being rewritten on the existing principles
+and backward compatibility is not a goal, so no shim is built. A leftover `remote` field in
+a scenario is a validation error, and `executor` can be omitted when exactly one executor
+is defined (both confirmed on December 2).
+
+### 10.7 Action contract (9.5)
+
+Break-down of "how a user adds an own action" produced six points; the author's answers:
+
+| # | Question | Answer | Recorded as |
+|---|---|---|---|
+| 1 | Can a user action override a built-in one? | No | 9.5a |
+| 2 | Lay a foundation for future extensions, beyond the listed guarantees? | Yes | 9.5b |
+| 3 | Free-form extra parameters, if this does not break earlier decisions? | Yes – checked against 8.1–8.8 (no conflict; attributes were already planned in 4.4) | 9.5c |
+| 4 | Failure by returned result or by exception? | Both | 9.5d |
+| 5 | Testing an action without a browser? | Yes | 9.5e |
+| 6 | Good "unknown action" errors? | Yes | 9.5f |
+
+The gaps found in 10.3 (`ActionResult` helpers, public `SeleniumSession`, exception
+conversion, unknown-action message) are covered by 4.2 and 9.5; Selenium Manager remains a
+Phase 1 item of the overview. The author's own proposal for the layer above getting the
+framework turned out to be the builder discussed in 10.9.
+
+### 10.8 Remaining details closed (December 2)
+
+| Question | Answer | Recorded in |
+|---|---|---|
+| Name for free-form parameters and their CSV form | `attributes`; optional trailing `attributes` column, `key=value;key2=value2` | 9.5c, section 8 |
+| Plug-in classloader | One shared parent-first loader | 9.1, step 9 |
+| Test helper packaging | Test-jar of `dsat-api` | 9.5e |
+| Can an inline element be reused by name in its scenario? | Yes – scenario-local dictionary, searched before storage | 8.4, 5.2, 9.7 |
+
+With these, the only item left open in section 8 was the author's own proposal (see 10.9).
+
+### 10.9 Builder (author's proposal, December 2)
+
+The author's proposal concerned the layer after the user has the framework: how the
+framework is instantiated in code. Starting point was this sketch:
+
+```java
+Dsat.builder().plugin(new SeleniumPlugin()).action(new MyCustomClick())
+    .env("env.json").scenarios("scenarios/").run();
+```
+
+Checked against the decisions, the realistic form changed in four places: discovery stays on
+by default (8.7), so `.plugin(...)` is usually redundant and a class registered twice
+collapses (9.5a); actions are registered as a class or supplier, not an instance (stateless,
+parallel-safe, metadata from `@DsatAction`, 8.8); `run()` returns a `RunResult` instead of
+exiting; `build()` validates. Follow-up: with `discovery(false)` every action is registered
+explicitly (through its plug-in or `.action(...)`). The author agreed; recorded as decision
+8.9 and described in 3.4. With it, nothing is left open in section 8.
