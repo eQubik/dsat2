@@ -41,6 +41,12 @@ public class Element {
         this(id, scenario, step, name, marker, actionType, code, value, relatedElement, new LinkedHashMap<>());
     }
 
+    //Substitution works on a copy, so the element loaded from the source stays a template
+    public Element copy() {
+        return new Element(id, scenario, step, name, marker, actionType, code, value, relatedElement,
+                attributes == null ? new LinkedHashMap<>() : new LinkedHashMap<>(attributes));
+    }
+
     public Optional<String> attribute(String name) {
         return attributes == null ? Optional.empty() : Optional.ofNullable(attributes.get(name));
     }

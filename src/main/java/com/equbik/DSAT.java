@@ -1,9 +1,13 @@
 package com.equbik;
 
 import com.equbik.dsat.api.ExecutorSession;
+import com.equbik.dsat.api.ScenarioContext;
+import com.equbik.dsat.api.SuiteContext;
 import com.equbik.framework.adapters.Adapter;
 import com.equbik.framework.adapters.AdapterConfig;
 import com.equbik.framework.adapters.AdapterProvider;
+import com.equbik.framework.context.DefaultScenarioContext;
+import com.equbik.framework.context.DefaultSuiteContext;
 import com.equbik.framework.executors.ExecutorRegistry;
 import com.equbik.framework.models.input_models.Environment;
 import com.equbik.framework.models.input_models.Scenario;
@@ -12,11 +16,11 @@ import com.equbik.framework.models.output_models.SuiteResult;
 import com.equbik.framework.perform.ScenarioActionPerform;
 import com.equbik.framework.perform.SuiteActionPerform;
 import com.equbik.framework.services.JSONParser;
-import com.equbik.framework.services.StaticVariables;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.Map;
+import java.util.UUID;
 import java.util.logging.Logger;
 
 /**
@@ -75,13 +79,14 @@ public class DSAT {
     }
 
     public void performSuite() {
-        this.suiteResult.setSuiteName(StaticVariables.uuidGeneration());
+        this.suiteResult.setSuiteName(UUID.randomUUID().toString());
         LinkedList<ScenarioResult> scenarioResultsList = new LinkedList<>();
+        SuiteContext suiteContext = new DefaultSuiteContext();
         for(Map.Entry<Scenario, Adapter> scenario : scenariosElements.entrySet()){
-            // The ScenarioContext arrives with step 4; no executor reads it yet
-            ExecutorSession session = executorRegistry.open(environment, scenario.getKey().getExecutor().getName(), null);
+            ScenarioContext context = new DefaultScenarioContext(suiteContext);
+            ExecutorSession session = executorRegistry.open(environment, scenario.getKey().getExecutor().getName(), context);
             ScenarioActionPerform scenarioActions = new ScenarioActionPerform(
-                    session, scenario.getValue(), scenario.getKey());
+                    session, scenario.getValue(), scenario.getKey(), context);
             logger.fine("Scenario: " + scenarioActions.getScenario() + " is getting started");
             scenarioActions.startScenario();
             scenarioResultsList.add(scenarioActions.getScenarioResult());

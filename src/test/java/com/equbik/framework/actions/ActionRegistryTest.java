@@ -5,6 +5,9 @@ import com.equbik.dsat.api.ActionContext;
 import com.equbik.dsat.api.ActionProvider;
 import com.equbik.dsat.api.ActionResult;
 import com.equbik.dsat.api.DsatAction;
+import com.equbik.dsat.api.ScenarioContext;
+import com.equbik.framework.context.DefaultScenarioContext;
+import com.equbik.framework.context.DefaultSuiteContext;
 import com.equbik.framework.models.element_model.Element;
 import com.equbik.framework.perform.ElementActionPerform;
 import com.equbik.framework.perform.StubExecution;
@@ -142,10 +145,14 @@ class ActionRegistryTest {
         assertTrue(message.contains("exists for executor 'restassured'"), message);
     }
 
+    private static ScenarioContext context() {
+        return new DefaultScenarioContext(new DefaultSuiteContext());
+    }
+
     @Test
     void unknownActionFailsWithScenarioStepAndElementInTheMessage() {
         ElementActionPerform perform = new ElementActionPerform(new StubExecution("restassured"),
-                element("12"), Map.of(), Status.Success);
+                element("12"), Map.of(), Status.Success, context());
 
         ElementActionException e = assertThrows(ElementActionException.class, perform::getAction);
 
@@ -156,7 +163,7 @@ class ActionRegistryTest {
     @Test
     void skippedElementIsNotResolved() {
         ElementActionPerform perform = new ElementActionPerform(new StubExecution("restassured"),
-                element("NoSuchAction"), Map.of(), Status.Failed);
+                element("NoSuchAction"), Map.of(), Status.Failed, context());
 
         assertEquals(Status.Skipped, perform.getAction().getStatus());
     }
@@ -167,7 +174,7 @@ class ActionRegistryTest {
         registry.register("restassured", "Echo", () -> ctx -> ActionResult.of(Status.Success, ctx.element().getName(),
                 Map.of("var", ctx.variables().get("$V"))), "test");
         ElementActionPerform perform = new ElementActionPerform(new StubExecution("restassured"),
-                element("Echo"), Map.of("$V", "x"), Status.Success, registry);
+                element("Echo"), Map.of("$V", "x"), Status.Success, context(), registry);
 
         com.equbik.framework.models.output_models.ActionResult result = perform.getAction();
 

@@ -1,12 +1,13 @@
 package com.equbik.framework.behavior.selenium;
 
+import com.equbik.dsat.api.ScenarioContext;
 import com.equbik.framework.behavior.TakeAction;
 import com.equbik.framework.behavior.selenium.advanced.AWebElement;
+import com.equbik.framework.context.ElementData;
 import com.equbik.framework.executions.Execution;
 import com.equbik.framework.executions.SeleniumBrowser;
 import com.equbik.framework.models.element_model.Element;
 import com.equbik.framework.models.output_models.ActionResult;
-import com.equbik.framework.services.StaticVariables;
 import com.equbik.framework.services.StatusMessage;
 import com.equbik.framework.services.dictionaries.Status;
 import org.openqa.selenium.WebDriver;
@@ -31,14 +32,16 @@ public class GetLocalStorage implements TakeAction {
     private final WebDriverWait wait;
     private final Element element;
     private final AWebElement aWebElement;
+    private final ScenarioContext context;
     private final Map<String, String> additionalMessage = new HashMap<>();
 
-    public GetLocalStorage(Execution execution, Element element, AWebElement advancedElement) {
+    public GetLocalStorage(Execution execution, Element element, AWebElement advancedElement, ScenarioContext context) {
         SeleniumBrowser browser = (SeleniumBrowser) execution;
         this.driver = browser.getDriver();
         this.wait = browser.getWait();
         this.element = element;
         this.aWebElement = advancedElement;
+        this.context = context;
     }
 
     @Override
@@ -49,7 +52,7 @@ public class GetLocalStorage implements TakeAction {
             RemoteExecuteMethod executeMethod = new RemoteExecuteMethod((RemoteWebDriver) driver);
             RemoteWebStorage webStorage = new RemoteWebStorage(executeMethod);
             LocalStorage local = webStorage.getLocalStorage();
-            StaticVariables.sharedData.put(String.valueOf(element.getId()), local.getItem(element.getMarker()));
+            context.put(ElementData.key(element.getId(), ElementData.VALUE), local.getItem(element.getMarker()));
             statusMessage = new StatusMessage(Status.Success, element, this.getClass().getSimpleName());
             return result.additional(Status.Success, statusMessage.getStatusMessage().trim(), content());
         } catch (Exception e) {
@@ -60,7 +63,7 @@ public class GetLocalStorage implements TakeAction {
     }
 
     private Map<String, String> content() {
-        return StaticVariables.driverContent(driver);
+        return DriverContent.of(driver);
     }
 
 }

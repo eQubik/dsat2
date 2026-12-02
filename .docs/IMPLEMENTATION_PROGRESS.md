@@ -1,4 +1,4 @@
-# DSAT – Implementation progress (steps 0–3 of the modular architecture)
+# DSAT – Implementation progress (steps 0–4 of the modular architecture)
 
 Status date: December 2, 2026. Spec: `MODULAR_ARCHITECTURE_PROPOSAL.md` (section 8 decisions win
 over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OVERVIEW.md`.
@@ -11,21 +11,63 @@ over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OV
 | 1 `api` package | `b4891be` | `com.equbik.dsat.api`: `Action`, `@DsatAction`, `ActionContext`, `ActionResult` (`success()`, `failed(msg)`, `of(...)`), `SimpleActionResult`, `Attachment`, `ExecutionInfo`, `ScenarioContext`, `SuiteContext`, `ExecutorSession`, `ExecutorPlugin`, `ExecutorConfig`, `ActionProvider`, `DsatPlugin`, `PluginRegistry`; `Element.attributes` + `attribute(name)` |
 | 2 Action registry | `4a0a8b5` | `framework/actions/ActionRegistry` (lookup by executor + name only); `framework/behavior/LegacyBridge`; providers `behavior/selenium/SeleniumActions` (19 actions, executor `selenium`) and `behavior/restassured/RestActions` (5 actions, executor `restassured`); `ElementActionPerform` has no `Class.forName`/`instanceof`; `StaticVariables.action` deleted; `Element.actionType` is a raw `String`; sample data uses names; duplicate (executor, name) throws `IllegalStateException`; unknown name gives the 9.5f message |
 | 3 Executor SPI | `c4c2fcb` | `framework/executors/Selenium` and `RestAssured` are `ExecutorPlugin`s (types `selenium`, `restassured`); `ExecutorRegistry` (`builtIn()`, `register`, `open(environment, name, context)`) looks up by env key only, then by the entry's `type`; `EnvironmentExecutorConfig` implements `ExecutorConfig` (`as()` binds the raw node); `Environment.Executor` = `type` + raw `JsonNode`; typed configs `SeleniumLocalConfig`/`SeleniumRemoteConfig`/`RestAssuredConfig` live in `framework/environments` and are bound strictly (unknown properties fail); `ScenarioActionPerform(session, adapter, scenario)` closes the session in `finally` (`postJobs` gone; a failing `close()` is logged and does not hide the scenario outcome); `DSAT` opens a session per scenario via the registry; `Executor`, `ExecutorProvider`, `ExecutionProvider`, `Executions`, `StaticVariables.executors()` deleted |
+| 4 Context + generic substitution | see section 1a | `framework/context`: `DefaultScenarioContext`/`DefaultSuiteContext` (ConcurrentHashMap, typed `get`, `put(k, null)` removes), `ElementData` (keys `element.<id>.id` / `element.<id>.value`), `Substitution` (works on `Element.copy()`); `StaticVariables` deleted; REST url/token logic in `RestActions.prepare`; `DSAT.performSuite` creates a suite context per run and a scenario context per scenario |
 
-`mvn test`: 82 tests, all green. Maven is not on PATH here:
+`mvn test`: 104 tests, all green. Maven is not on PATH here:
 `C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd` (3.8.1).
 JDK 17; the pom targets 17 although the docs say Java 21.
 
-## 2. Remaining (steps 4–9 of section 6, not started)
+## 2. Remaining (steps 5–9 of section 6, not started)
 
-4 Context + generic substitution · 5 Element source SPI · 6 Canonical input +
+5 Element source SPI · 6 Canonical input +
 scenario source SPI + `Dsat` builder · 7 Reporter SPI · 8 Maven split + standard bundle ·
 9 External `plugins/` directory. Details and "done when" criteria: section 6 of the proposal.
 
-Prerequisites for step 4 now in place: `ExecutorPlugin.open(config, ScenarioContext)` is called by
-`ExecutorRegistry.open`, but `DSAT.performSuite` passes `null` as the context (the built-in plug-ins
-ignore it). Step 4 must create the real `ScenarioContext` per scenario and pass it there.
-`LegacyActionContext` has no Environment any more and `service()` returns `Optional.empty()`.
+State handed to step 5: `ScenarioContext` is real and flows `DSAT` -> `ExecutorRegistry.open` and
+`ScenarioActionPerform` -> `StepActionPerform` -> `ElementActionPerform` -> `LegacyActionContext.scenario()`.
+`LegacyActionContext.service()` still returns `Optional.empty()` (no services until a later step).
+Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenario channel (section 1a).
+
+## 1a. Step 4 details (commit: see `git log`)
+
+- `Substitution` (generic, no action names): marker, value, code and attribute values of an element COPY.
+  Single pass, replaced text is never rescanned. `$NAME` matches declared step variables only (longest key
+  first). `${env:NAME}` reads the environment, `${ref:<id>.<field>}` reads `element.<id>.<field>` from the
+  scenario context. Unresolvable env/ref (and malformed ref) throw `ElementActionException`
+  "scenario S, step T, element N (id I): can't resolve <placeholder>: reason".
+  Runs per element at execution time in `ElementActionPerform.invokeAction` (so `${ref}` sees earlier
+  outputs); skipped elements are not substituted. `StepActionPerform` has no substitution any more.
+- Outputs are stored in the scenario context: POSTRequest stores the response `id` as
+  `element.<id>.id` (Integer); GetLocalStorage stores `element.<id>.value` (String).
+- `RestActions.prepare` (works on the copy, so no `isConfigured` guard):
+  - `relatedElement != null`: SetGlobalHeader takes `value` from `element.<related>.value` if stored (the old
+    dead code-24 token rule, revived); every other action appends `/<element.<related>.id>` to the marker if stored.
+  - `relatedElement == null`, GET/PUT/DELETE, non-empty (substituted) value: `marker + "/" + value`.
+    POST and SetGlobalHeader never append the value.
+- `LegacyBridge` passes `context.scenario()` as an optional trailing constructor parameter when the legacy
+  class declares one (POSTRequest, GetLocalStorage); other classes keep their constructors.
+- Tabs live in `SeleniumBrowser.getTabs()` (per session); `DriverContent` / `ResponseContent` (package-private
+  helpers) replace `StaticVariables.driverContent/connectionContent`. B13: `UUID.randomUUID()` in
+  `ActionResult` and `DSAT`.
+- Tests: new `ScenarioContextTest`, `SubstitutionTest`, `RestActionsPrepareTest`; `StepSubstitutionTest`
+  rewritten (generic substitution through `ElementActionPerform` with a recording registry, copy semantics,
+  skipped elements, unresolved ref, `StepActionPerform` knows no action names);
+  `RestScenarioCharacterisationTest`, `ScenarioCloseTest`, `ActionRegistryTest` take a context.
+
+### Deviations from the doc agreed with the user in step 4
+
+- An undeclared `$NAME` stays literal instead of being an error (step variables are optional text; only
+  `${env:..}` and `${ref:..}` fail when unresolved).
+- The REST url rule fires for any non-empty value when `relatedElement == null` (not only for variable
+  references), for GET/PUT/DELETE.
+
+### Behaviour changes to be aware of
+
+- Ids and shared data are per scenario now (they were static, shared by every scenario of the run). Sharing
+  across scenarios must go through `scenario.suite()` explicitly; nothing does that yet.
+- Substitution now applies to every action and to marker, value, code and attributes (before: per action name,
+  exact-match value rules for most). A value that merely contains a declared `$NAME` is replaced too.
+- The templates loaded from the element source are no longer mutated, so repeated runs see the same data.
 
 ## 3. Notes
 
@@ -35,8 +77,9 @@ ignore it). Step 4 must create the real `ScenarioContext` per scenario and pass 
   `elementSource`/`scenarioSource`/`reporter` yet.
 - The api reuses `Element` and `Status` from the `framework` packages (they move in step 8).
 - `ActionResult.of(...)` is an additive helper required by the legacy bridge.
-- `LegacyActionContext.scenario()` throws `UnsupportedOperationException` until step 4.
-- Substitution in `StepActionPerform.preConfigElements` is keyed by action name:
+- Superseded in step 4: `LegacyActionContext.scenario()` now returns the real context, and substitution is
+  generic in `Substitution` (see section 1a); the per-action-name rules below are historical.
+- Substitution in `StepActionPerform.preConfigElements` (steps 0–3, removed in step 4) was keyed by action name:
   - SendKeys/ThreadSleep/UploadFile/RobotKeys: value rule.
   - ClickElement/GetSimpleText: marker rule (previously only codes 12/7; merged per 4.2).
   - POSTRequest: body (`code`) substitution. PUTRequest: marker + body. GETRequest/DELETERequest: marker.
@@ -74,8 +117,8 @@ ignore it). Step 4 must create the real `ScenarioContext` per scenario and pass 
    first timeout). The example `env.json` has `socket_timeout`/`connection_timeout` = 5000 again.
 3. CSV-loaded elements have `relatedElement == ""` (not null), so the `relatedElement == null`
    rules never fire for CSV data (they do for SQLite). Left as is on purpose.
-4. `Element` is Lombok `@Data`, so `hashCode` covers mutable fields and `StaticVariables.isConfigured`
-   keyed by `Element` is fragile. Goes away with step 4.
+4. FIXED in step 4: `Element` is Lombok `@Data`, so `hashCode` covers mutable fields and
+   `StaticVariables.isConfigured` keyed by `Element` was fragile. `StaticVariables` is deleted.
 
 ### 3.3 Housekeeping
 
@@ -92,21 +135,15 @@ ignore it). Step 4 must create the real `ScenarioContext` per scenario and pass 
 
 ```
 Context: Java / Maven test automation framework (DSAT) in C:\Users\Emil\IdeaProjects\DSAT2.
-The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-3 are done and
-committed: 9f4abf1, b4891be, 4a0a8b5, c4c2fcb), then
+The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-4 are done and
+committed: 9f4abf1, b4891be, 4a0a8b5, c4c2fcb, and the step 4 commit in `git log`), then
 .docs\MODULAR_ARCHITECTURE_PROPOSAL.md: section 8 (decisions, final; they win over code sketches),
-then sections 4.3, 5.1 and 6 (step 4), and .docs\PROJECT_OVERVIEW.md for current-code facts and
-bugs C2, C3, C5, B13. Also read the parallel-execution proposal (PARALLEL_EXECUTION_PROPOSAL.md),
-step 4 is the same work.
+then section 4.4 (element sources), section 6 (step 5) and the sections it refers to, and .docs\PROJECT_OVERVIEW.md for current-code facts.
 
-Task: implement step 4 of section 6 only (Context + generic substitution):
-- ScenarioContext replaces the StaticVariables state (ids, isConfigured, sharedData, tabs);
-  DSAT.performSuite creates it per scenario and passes it to ExecutorRegistry.open (now null);
-- substitution on element copies, generic (no action codes/names in StepActionPerform);
-- REST url/token logic moves to RestActions.prepare;
-- keep the existing tests green and add tests for the context and the substitution.
+Task: implement step 5 of section 6 only (Element source SPI), exactly as the proposal describes it.
+Check section 6 of the proposal for the "done when" criteria and the exact scope before starting.
 
-Rules: do not start step 5. Keep it compiling and behaviour-preserving; run mvn test (Maven is at
+Rules: do not start step 6. Keep it compiling and behaviour-preserving; run mvn test (Maven is at
 C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd, not on PATH).
 One commit with the trailer "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>",
 using a pathspec commit so the user's staged deletion of experiments/Main.java stays out. Use the

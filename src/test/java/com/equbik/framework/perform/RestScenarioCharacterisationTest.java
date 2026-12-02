@@ -3,6 +3,8 @@ package com.equbik.framework.perform;
 import com.equbik.ExampleFiles;
 import com.equbik.framework.adapters.csv.AdapterCSV;
 import com.equbik.framework.adapters.csv.MapCSVElements;
+import com.equbik.framework.context.DefaultScenarioContext;
+import com.equbik.framework.context.DefaultSuiteContext;
 import com.equbik.framework.executors.ExecutorRegistry;
 import com.equbik.framework.models.element_model.Element;
 import com.equbik.framework.models.input_models.Environment;
@@ -10,7 +12,6 @@ import com.equbik.framework.models.input_models.Scenario;
 import com.equbik.framework.models.input_models.Step;
 import com.equbik.framework.models.output_models.ActionResult;
 import com.equbik.framework.services.JSONParser;
-import com.equbik.framework.services.StaticVariables;
 import com.equbik.framework.services.dictionaries.Status;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
@@ -24,13 +25,14 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Characterisation of the whole element -> action path for the RestAssured executor, run against a local JDK HttpServer.
- * The action is found by name in the registry and the related element id is appended by ElementActionPerform.
+ * The action is found by name in the registry, the variables are substituted on element copies
+ * and the related element id is appended by RestActions.prepare.
  **/
 class RestScenarioCharacterisationTest {
 
@@ -39,8 +41,6 @@ class RestScenarioCharacterisationTest {
 
     @BeforeEach
     void startServer() throws IOException {
-        StaticVariables.ids.clear();
-        StaticVariables.isConfigured.clear();
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
@@ -58,8 +58,6 @@ class RestScenarioCharacterisationTest {
     void stopServer() {
         server.stop(0);
         io.restassured.RestAssured.reset();
-        StaticVariables.ids.clear();
-        StaticVariables.isConfigured.clear();
     }
 
     @Test
@@ -72,15 +70,16 @@ class RestScenarioCharacterisationTest {
         List<Element> elements = new AdapterCSV(scenario, new MapCSVElements(ExampleFiles.path("elements.csv").toString()))
                 .getStepElements().get(step.getStepName());
 
+        DefaultScenarioContext context = new DefaultScenarioContext(new DefaultSuiteContext());
         StepActionPerform perform = new StepActionPerform(
-                ExecutorRegistry.builtIn().open(environment, "restassured", null),
-                elements, step.getVariables(), step.getStepName());
+                ExecutorRegistry.builtIn().open(environment, "restassured", context),
+                elements, step.getVariables(), step.getStepName(), context);
         perform.process(Status.Success);
 
         List<ActionResult> results = perform.getStepResult().getActionResultsList();
         assertEquals(6, results.size());
         assertTrue(results.stream().allMatch(r -> r.getStatus() == Status.Success), results.toString());
-        // POST/PUT bodies get their variables substituted by action name (B1 fixed)
+        // POST/PUT bodies get their variables substituted generically (B1 fixed)
         assertEquals(List.of(
                 "GET /api/v1/users",
                 "POST /api/v1/users {\"username\": \"emil\"}",
@@ -88,7 +87,8 @@ class RestScenarioCharacterisationTest {
                 "PUT /api/v1/users/42 {\"username\": \"emil2\"}",
                 "DELETE /api/v1/users/42",
                 "GET /api/v1/users"), requests);
-        assertEquals(Map.of("11", 42), StaticVariables.ids);
+        assertEquals(Optional.of(42), context.get("element.11.id", Integer.class));
+        assertTrue(elements.stream().noneMatch(e -> e.getMarker().matches(".*/42")), "the templates stay untouched");
     }
 
 }

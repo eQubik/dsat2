@@ -19,17 +19,20 @@ class LegacyActionContext implements ActionContext {
 
     /*
      * LegacyActionContext class gives the actions access to what ElementActionPerform already has.
-     * No services are available until the context work of step 4
+     * No services are available until the plug-in work of a later step
      */
 
     private final Element element;
     private final ExecutorSession session;
     private final Map<String, String> variables;
+    private final ScenarioContext scenario;
 
-    LegacyActionContext(Element element, ExecutorSession session, Map<String, String> variables) {
+    LegacyActionContext(Element element, ExecutorSession session, Map<String, String> variables,
+                        ScenarioContext scenario) {
         this.element = element;
         this.session = session;
         this.variables = variables;
+        this.scenario = scenario;
     }
 
     @Override
@@ -44,7 +47,7 @@ class LegacyActionContext implements ActionContext {
 
     @Override
     public ScenarioContext scenario() {
-        throw new UnsupportedOperationException("ScenarioContext is not available yet");
+        return scenario;
     }
 
     @Override

@@ -1,6 +1,5 @@
 package com.equbik.framework.models.output_models;
 
-import com.equbik.framework.services.StaticVariables;
 import com.equbik.framework.services.dictionaries.Status;
 import lombok.Data;
 import lombok.Getter;
@@ -10,6 +9,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Emil Vasilyev
@@ -39,7 +39,7 @@ public class ActionResult {
     public ActionResult additional(Status status, String message, Map<String, String> content){
         this.executionContent.put("actionInfo", message);
         this.status = status;
-        this.transaction = StaticVariables.uuidGeneration();
+        this.transaction = UUID.randomUUID().toString();
         this.executionContent.putAll(content);
         this.endTime = LocalDateTime.now(ZoneOffset.UTC).toString();
         return this;
@@ -48,7 +48,7 @@ public class ActionResult {
     public ActionResult standard(Status status, String message) {
         this.executionContent.put("actionInfo", message);
         this.status = status;
-        this.transaction = StaticVariables.uuidGeneration();
+        this.transaction = UUID.randomUUID().toString();
         this.endTime = LocalDateTime.now(ZoneOffset.UTC).toString();
         return this;
     }

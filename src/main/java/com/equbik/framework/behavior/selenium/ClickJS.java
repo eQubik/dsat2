@@ -6,7 +6,6 @@ import com.equbik.framework.executions.Execution;
 import com.equbik.framework.executions.SeleniumBrowser;
 import com.equbik.framework.models.element_model.Element;
 import com.equbik.framework.models.output_models.ActionResult;
-import com.equbik.framework.services.StaticVariables;
 import com.equbik.framework.services.StatusMessage;
 import com.equbik.framework.services.dictionaries.Status;
 import org.openqa.selenium.By;
@@ -60,7 +59,7 @@ public class ClickJS implements TakeAction {
     }
 
     private Map<String, String> content() {
-        return StaticVariables.driverContent(driver);
+        return DriverContent.of(driver);
     }
 
 }

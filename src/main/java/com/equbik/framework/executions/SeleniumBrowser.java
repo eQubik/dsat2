@@ -6,6 +6,8 @@ import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
 import java.time.Duration;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.logging.Logger;
 
 /**
@@ -27,6 +29,8 @@ public class SeleniumBrowser implements Execution {
     private final boolean isQuit;
     private final Highlight highlight;
     private final Sleep sleep;
+    //Window handles remembered by SetCurrentWindow, in the order they were set; used to switch tabs
+    private final Set<String> tabs = new LinkedHashSet<>();
 
     public SeleniumBrowser(WebDriver driver, long waitSec, boolean isQuit, Highlight highlight, Sleep sleep){
         this.driver = driver;
@@ -54,6 +58,10 @@ public class SeleniumBrowser implements Execution {
 
     public Sleep getSleep() {
         return sleep;
+    }
+
+    public Set<String> getTabs() {
+        return tabs;
     }
 
     @Override

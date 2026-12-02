@@ -1,6 +1,7 @@
 package com.equbik.framework.perform;
 
 import com.equbik.dsat.api.ExecutorSession;
+import com.equbik.dsat.api.ScenarioContext;
 import com.equbik.framework.models.element_model.Element;
 import com.equbik.framework.models.output_models.ActionResult;
 import com.equbik.framework.models.output_models.StepResult;
@@ -21,7 +22,8 @@ import java.util.logging.Logger;
 public class StepActionPerform {
 
     /*
-     * StepActionPerform class configures each element(if needed) before execution and stores step's results
+     * StepActionPerform class performs the elements of a step in order and stores the step's results.
+     * Placeholders are substituted per element by ElementActionPerform
      */
 
     private static final Logger logger = Logger.getLogger(StepActionPerform.class.getName());
@@ -29,20 +31,22 @@ public class StepActionPerform {
     private final String stepName;
     private final List<Element> elements;
     private final Map<String, String> variables;
+    private final ScenarioContext scenario;
     private final StepResult stepResult = new StepResult();
 
-    public StepActionPerform(ExecutorSession execution, List<Element> elements, Map<String, String> variables, String stepName) {
+    public StepActionPerform(ExecutorSession execution, List<Element> elements, Map<String, String> variables,
+                             String stepName, ScenarioContext scenario) {
         this.execution = execution;
         this.elements = elements;
         this.variables = variables;
         this.stepName = stepName;
+        this.scenario = scenario;
         logger.info(stepName + " step is being performed " + this);
     }
 
     public void process(Status previousStepResult) {
         stepResult.setStepName(stepName);
         LinkedList<ActionResult> actionsResults = new LinkedList<>();
-        preConfigElements(elements);
         getStepResults(actionsResults, previousStepResult, execution);
         stepResult.setActionResultsList(actionsResults);
     }
@@ -55,75 +59,11 @@ public class StepActionPerform {
         return stepResult;
     }
 
-    private void preConfigElements(List<Element> elements) {
-        for (Element element : elements) {
-            String action = element.getActionType();
-            if (action == null) {
-                continue;
-            }
-            switch (action) {
-                case "SendKeys", "ThreadSleep", "UploadFile", "RobotKeys" -> {
-                    if (variables.containsKey(element.getValue())) {
-                        setValue(element);
-                    }
-                }
-                case "ClickElement", "GetSimpleText" -> {
-                    if (variables.containsKey(element.getValue())) {
-                        setMarker(element);
-                    }
-                }
-                case "POSTRequest" -> setCode(element);
-                case "PUTRequest" -> {
-                    setHTTPMarker(element);
-                    setCode(element);
-                }
-                case "GETRequest", "DELETERequest" -> setHTTPMarker(element);
-                default -> {
-                }
-            }
-        }
-    }
-
-    private void setValue(Element element) {
-        //Used for direct value injection. For example(type "wiki" on the google main page)
-        element.setValue(variables.get(element.getValue()));
-        logger.fine(element.getId() + " element is preconfigured: " + element.getValue());
-    }
-
-    private void setMarker(Element element) {
-        //Badass action types used to replace pattern in marker value with the provided value before execution
-        element.setMarker(element.getMarker().replace(element.getValue(), variables.get(element.getValue())));
-        logger.fine(element.getId() + " element is preconfigured: " + element.getMarker());
-    }
-
-    private void setCode(Element element) {
-        //TODO
-        // Upgrade the following method in order to make it more flexible
-        if (element.getCode() == null) {
-            return;
-        }
-        for (String key : variables.keySet()) {
-            if (element.getCode().contains(key)) {
-                element.setCode(element.getCode().replace(key, variables.get(key)));
-            }
-        }
-        logger.fine(element.getId() + " element is preconfigured: " + element.getCode());
-    }
-
-    private void setHTTPMarker(Element element) {
-        if (element.getRelatedElement() == null && variables.containsKey(element.getValue())) {
-            element.setValue(variables.get(element.getValue()));
-            element.setMarker(element.getMarker() + "/" + element.getValue());
-        } else {
-            logger.fine(element.getId() + " element marker is left as is");
-        }
-    }
-
     private void getStepResults(LinkedList<ActionResult> results, Status previousStepResult, ExecutorSession execution) {
         logger.info("Previous step result is: " + previousStepResult);
         if(results.isEmpty()) {
             try {
-                ElementActionPerform elementAction = new ElementActionPerform(execution, elements.get(0), variables, previousStepResult);
+                ElementActionPerform elementAction = new ElementActionPerform(execution, elements.get(0), variables, previousStepResult, scenario);
                 results.add(elementAction.getAction());
             } catch (IndexOutOfBoundsException e) {
                 logger.warning("There is no available elements provided. Execution is being Skipped.");
@@ -131,7 +71,7 @@ public class StepActionPerform {
             }
         }
         for (int i = 1; i < elements.size(); i++) {
-            ElementActionPerform elementAction = new ElementActionPerform(execution, elements.get(i), variables, results.get(results.size() - 1).getStatus());
+            ElementActionPerform elementAction = new ElementActionPerform(execution, elements.get(i), variables, results.get(results.size() - 1).getStatus(), scenario);
             results.add(elementAction.getAction());
         }
     }

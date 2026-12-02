@@ -2,7 +2,9 @@ package com.equbik.framework.perform;
 
 import com.equbik.dsat.api.ActionContext;
 import com.equbik.dsat.api.ExecutorSession;
+import com.equbik.dsat.api.ScenarioContext;
 import com.equbik.framework.actions.ActionRegistry;
+import com.equbik.framework.context.Substitution;
 import com.equbik.framework.models.element_model.Element;
 import com.equbik.framework.models.output_models.ActionResult;
 import com.equbik.framework.perform.exceptions.ElementActionException;
@@ -30,20 +32,23 @@ public class ElementActionPerform {
     private final ExecutorSession execution;
     private final Element element;
     private final Map<String, String> variables;
+    private final ScenarioContext scenario;
     private final String action;
     private final Status previousStatus;
     private final ActionRegistry registry;
 
     public ElementActionPerform(ExecutorSession execution, Element element,
-                                Map<String, String> variables, Status status) {
-        this(execution, element, variables, status, ActionRegistry.builtIn());
+                                Map<String, String> variables, Status status, ScenarioContext scenario) {
+        this(execution, element, variables, status, scenario, ActionRegistry.builtIn());
     }
 
     public ElementActionPerform(ExecutorSession execution, Element element,
-                                Map<String, String> variables, Status status, ActionRegistry registry) {
+                                Map<String, String> variables, Status status, ScenarioContext scenario,
+                                ActionRegistry registry) {
         this.execution = execution;
         this.element = element;
         this.variables = variables;
+        this.scenario = scenario;
         this.action = element.getActionType();
         this.previousStatus = status;
         this.registry = registry;
@@ -62,8 +67,10 @@ public class ElementActionPerform {
 
     private ActionResult invokeAction(ActionResult result) {
         ActionRegistry.Registered registered = resolve();
+        // The template element stays untouched: substitution and prepare work on a copy
+        Element substituted = new Substitution(variables, scenario).apply(element);
         try {
-            Element prepared = registered.prepare(element, context(element));
+            Element prepared = registered.prepare(substituted, context(substituted));
             com.equbik.dsat.api.ActionResult outcome = registered.factory().get().execute(context(prepared));
             result.additional(outcome.status(), outcome.message(), new LinkedHashMap<>(outcome.details()));
             logger.info("Result is: " + result);
@@ -85,7 +92,7 @@ public class ElementActionPerform {
     }
 
     private ActionContext context(Element contextElement) {
-        return new LegacyActionContext(contextElement, execution, variables);
+        return new LegacyActionContext(contextElement, execution, variables, scenario);
     }
 
     private ActionResult skippingPart(ActionResult result) {

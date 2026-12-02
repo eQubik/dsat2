@@ -1,6 +1,7 @@
 package com.equbik.framework.perform;
 
 import com.equbik.dsat.api.ExecutorSession;
+import com.equbik.dsat.api.ScenarioContext;
 import com.equbik.framework.adapters.Adapter;
 import com.equbik.framework.models.input_models.Scenario;
 import com.equbik.framework.models.input_models.Step;
@@ -31,12 +32,15 @@ public class ScenarioActionPerform {
     private final Scenario scenario;
     private final Adapter adapter;
     private final ExecutorSession execution;
+    private final ScenarioContext context;
     private final ScenarioResult scenarioResult = new ScenarioResult();
 
-    public ScenarioActionPerform(ExecutorSession execution, Adapter adapter, Scenario scenario) {
+    public ScenarioActionPerform(ExecutorSession execution, Adapter adapter, Scenario scenario,
+                                 ScenarioContext context) {
         this.execution = execution;
         this.adapter = adapter;
         this.scenario = scenario;
+        this.context = context;
         logger.info("Performing scenario: " + this);
     }
 
@@ -67,7 +71,8 @@ public class ScenarioActionPerform {
                     execution,
                     adapter.stepElements().get(step.getStepName()),
                     initializeStepVariables(step),
-                    step.getStepName())
+                    step.getStepName(),
+                    context)
             );
         }
     }

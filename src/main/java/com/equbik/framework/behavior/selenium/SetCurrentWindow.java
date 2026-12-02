@@ -6,7 +6,6 @@ import com.equbik.framework.executions.Execution;
 import com.equbik.framework.executions.SeleniumBrowser;
 import com.equbik.framework.models.element_model.Element;
 import com.equbik.framework.models.output_models.ActionResult;
-import com.equbik.framework.services.StaticVariables;
 import com.equbik.framework.services.StatusMessage;
 import com.equbik.framework.services.dictionaries.Status;
 import org.openqa.selenium.WebDriver;
@@ -25,12 +24,13 @@ public class SetCurrentWindow implements TakeAction {
 
     private final WebDriver driver;
     private final WebDriverWait wait;
+    private final SeleniumBrowser browser;
     private final Element element;
     private final AWebElement aWebElement;
     private final Map<String, String> additionalMessage = new HashMap<>();
 
     public SetCurrentWindow(Execution execution, Element element, AWebElement advancedElement) {
-        SeleniumBrowser browser = (SeleniumBrowser) execution;
+        this.browser = (SeleniumBrowser) execution;
         this.driver = browser.getDriver();
         this.wait = browser.getWait();
         this.element = element;
@@ -43,7 +43,7 @@ public class SetCurrentWindow implements TakeAction {
         StatusMessage statusMessage;
         try {
             String currentWindow = driver.getWindowHandle();
-            StaticVariables.tabs.add(currentWindow);
+            browser.getTabs().add(currentWindow);
             statusMessage = new StatusMessage(Status.Success, element, this.getClass().getSimpleName());
             return result.additional(Status.Success, statusMessage.getStatusMessage().trim(), content());
         } catch (Exception e) {
@@ -54,7 +54,7 @@ public class SetCurrentWindow implements TakeAction {
     }
 
     private Map<String, String> content() {
-        return StaticVariables.driverContent(driver);
+        return DriverContent.of(driver);
     }
 
 }

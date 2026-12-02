@@ -1,5 +1,6 @@
 package com.equbik.framework.behavior.restassured;
 
+import com.equbik.dsat.api.ScenarioContext;
 import com.equbik.framework.behavior.TakeAction;
 import com.equbik.framework.executions.Execution;
 import com.equbik.framework.models.element_model.Element;
@@ -19,8 +20,8 @@ public class POSTRequest extends TakeActionRestAssured implements TakeAction {
 
     private final Element element;
 
-    public POSTRequest(Execution execution, Element element) {
-        super(element);
+    public POSTRequest(Execution execution, Element element, ScenarioContext context) {
+        super(element, context);
         this.element = element;
     }
 
