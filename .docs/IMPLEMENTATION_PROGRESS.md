@@ -251,7 +251,7 @@ The pom is one module (`dsat` 0.2.0, Java 17, assembly plug-in, `Launcher` is `c
 
 ### 3.3 Housekeeping
 
-- Do not touch `src/main/java/com/equbik/experiments` (decision 8.6). The user's staged deletion
+- Do not touch `../experiments` (decision 8.6). The user's staged deletion
   of `experiments/Main.java` is intentionally not in any commit.
 - The gitignored local data under `src/main/resources/scenarios` still uses numeric action codes and
   needs a one-time conversion to names.

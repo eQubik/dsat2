@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- No parent on purpose: a user imports this file, it must not drag the build in. Keep the version in step
+         with dsat-parent (mvn versions:set at the repository root changes both). -->
+    <groupId>com.equbik.dsat</groupId>
+    <artifactId>dsat-bom</artifactId>
+    <version>0.2.0</version>
+    <packaging>pom</packaging>
+
+    <name>DSAT BOM</name>
+    <description>Aligns the versions of every com.equbik.dsat artifact</description>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.equbik.dsat</groupId>
+                <artifactId>dsat-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.equbik.dsat</groupId>
+                <artifactId>dsat-api</artifactId>
+                <version>${project.version}</version>
+                <type>test-jar</type>
+            </dependency>
+            <dependency>
+                <groupId>com.equbik.dsat</groupId>
+                <artifactId>dsat-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.equbik.dsat</groupId>
+                <artifactId>dsat-cli</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.equbik.dsat</groupId>
+                <artifactId>dsat-executor-selenium</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.equbik.dsat</groupId>
+                <artifactId>dsat-executor-restassured</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.equbik.dsat</groupId>
+                <artifactId>dsat-elements-sqlite</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.equbik.dsat</groupId>
+                <artifactId>dsat-dist</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <distributionManagement>
+        <repository>
+            <id>github</id>
+            <name>GitHub Packages</name>
+            <url>https://maven.pkg.github.com/eQubik/dsat2</url>
+        </repository>
+    </distributionManagement>
+
+</project>

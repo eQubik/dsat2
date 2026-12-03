@@ -1,0 +1,28 @@
+package com.equbik.dsat.selenium.config;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+
+@AllArgsConstructor
+@NoArgsConstructor
+@Data
+@JsonIgnoreProperties({"type", "remote"})
+public class SeleniumLocalConfig implements SeleniumConfig {
+
+    @JsonProperty("resource_url")
+    private String resourceUrl;
+    private String wait;
+    private String driver;
+    private String chromium;
+    private List<String> args;
+    @JsonProperty("quit_driver")
+    private boolean quitDriver;
+    private Highlight highlight;
+    private Sleep sleep;
+
+}
