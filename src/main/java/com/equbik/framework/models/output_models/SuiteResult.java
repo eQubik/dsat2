@@ -1,5 +1,8 @@
 package com.equbik.framework.models.output_models;
 
+import com.equbik.framework.services.StatusRollUp;
+import com.equbik.framework.services.dictionaries.Status;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.*;
 
 import java.util.LinkedList;
@@ -15,6 +18,7 @@ import java.util.LinkedList;
 @NoArgsConstructor
 @AllArgsConstructor
 @Data
+@JsonIgnoreProperties(value = "status", allowGetters = true)
 public class SuiteResult {
 
     /*
@@ -23,5 +27,11 @@ public class SuiteResult {
 
     private String suiteName;
     private LinkedList<ScenarioResult> scenarioResultsList;
+
+    //Rolled up from the scenarios, see StatusRollUp
+    public Status getStatus() {
+        return StatusRollUp.of(scenarioResultsList == null ? null
+                : scenarioResultsList.stream().map(ScenarioResult::getStatus).toList());
+    }
 
 }

@@ -97,6 +97,10 @@ class ApiContractTest {
             }
 
             @Override
+            public void reporter(ReporterPlugin reporter) {
+            }
+
+            @Override
             public void actions(ActionProvider provider) {
             }
         };

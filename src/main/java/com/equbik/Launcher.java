@@ -3,7 +3,6 @@ package com.equbik;
 import com.equbik.dsat.Dsat;
 import com.equbik.dsat.DsatException;
 import com.equbik.dsat.RunResult;
-import com.equbik.framework.services.JSONParser;
 
 import java.util.Arrays;
 
@@ -41,7 +40,6 @@ public class Launcher {
             System.exit(2);
             return;
         }
-        JSONParser.convertSuite(result.suite());
         System.exit(result.exitCode());
     }
 

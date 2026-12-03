@@ -2,9 +2,11 @@ package com.equbik.dsat;
 
 import com.equbik.dsat.api.Action;
 import com.equbik.dsat.api.DsatPlugin;
+import com.equbik.dsat.api.RunListener;
 import com.equbik.dsat.api.ScenarioContext;
 import com.equbik.dsat.api.ScenarioDefinition;
 import com.equbik.dsat.api.SuiteContext;
+import com.equbik.dsat.api.SuiteInfo;
 import com.equbik.dsat.api.ExecutorSession;
 import com.equbik.framework.actions.ActionRegistry;
 import com.equbik.framework.adapters.ElementSourceRegistry;
@@ -17,9 +19,12 @@ import com.equbik.framework.models.input_models.Environment;
 import com.equbik.framework.models.output_models.ScenarioResult;
 import com.equbik.framework.models.output_models.SuiteResult;
 import com.equbik.framework.perform.ScenarioActionPerform;
+import com.equbik.framework.perform.ScenarioFailure;
 import com.equbik.framework.pipeline.ExecutableScenario;
 import com.equbik.framework.pipeline.ScenarioPlanner;
 import com.equbik.framework.plugins.CorePluginRegistry;
+import com.equbik.framework.reports.CompositeRunListener;
+import com.equbik.framework.reports.ReporterRegistry;
 import com.equbik.framework.services.JSONParser;
 
 import java.io.IOException;
@@ -77,34 +82,59 @@ public final class Dsat {
     private final ExecutorRegistry executorRegistry;
     private final ActionRegistry actionRegistry;
     private final List<ExecutableScenario> scenarios;
+    private final RunListener listener;
 
     private Dsat(Environment environment, ExecutorRegistry executorRegistry, ActionRegistry actionRegistry,
-                 List<ExecutableScenario> scenarios) {
+                 List<ExecutableScenario> scenarios, RunListener listener) {
         this.environment = environment;
         this.executorRegistry = executorRegistry;
         this.actionRegistry = actionRegistry;
         this.scenarios = scenarios;
+        this.listener = listener;
     }
 
     public static Builder builder() {
         return new Builder();
     }
 
+    /**
+     * Runs every scenario and reports to the listeners. A scenario that throws is a Failed scenario of the result
+     * and the next one runs; the suite is reported even when something worse escapes.
+     **/
     public RunResult run() {
         SuiteResult suiteResult = new SuiteResult();
         suiteResult.setSuiteName(UUID.randomUUID().toString());
         LinkedList<ScenarioResult> scenarioResultsList = new LinkedList<>();
+        suiteResult.setScenarioResultsList(scenarioResultsList);
         SuiteContext suiteContext = new DefaultSuiteContext();
-        for (ExecutableScenario scenario : scenarios) {
+        listener.suiteStarted(new SuiteInfo(suiteResult.getSuiteName(),
+                scenarios.stream().map(ExecutableScenario::name).toList()));
+        try {
+            for (ExecutableScenario scenario : scenarios) {
+                ScenarioResult result = runScenario(scenario, suiteContext);
+                scenarioResultsList.add(result);
+                listener.scenarioFinished(result);
+            }
+        } finally {
+            listener.suiteFinished(suiteResult);
+        }
+        return new RunResult(suiteResult);
+    }
+
+    private ScenarioResult runScenario(ExecutableScenario scenario, SuiteContext suiteContext) {
+        ScenarioActionPerform scenarioActions = null;
+        try {
             ScenarioContext context = new DefaultScenarioContext(suiteContext);
             ExecutorSession session = executorRegistry.open(environment, scenario.executorName(), context);
-            ScenarioActionPerform scenarioActions = new ScenarioActionPerform(session, scenario, context, actionRegistry);
+            scenarioActions = new ScenarioActionPerform(session, scenario, context, actionRegistry, listener);
             logger.fine("Scenario: " + scenario.name() + " is getting started");
             scenarioActions.startScenario();
-            scenarioResultsList.add(scenarioActions.getScenarioResult());
+            return scenarioActions.getScenarioResult();
+        } catch (RuntimeException e) {
+            logger.warning("Scenario " + scenario.name() + " is aborted: " + e.getMessage());
+            return ScenarioFailure.record(scenarioActions == null ? null : scenarioActions.getScenarioResult(),
+                    scenario.name(), e);
         }
-        suiteResult.setScenarioResultsList(scenarioResultsList);
-        return new RunResult(suiteResult);
     }
 
     public static final class Builder {
@@ -115,6 +145,7 @@ public final class Dsat {
         private final List<DsatPlugin> plugins = new ArrayList<>();
         private final List<Consumer<ActionRegistry>> actionRegistrations = new ArrayList<>();
         private final List<Object> inputs = new ArrayList<>();
+        private final List<RunListener> listeners = new ArrayList<>();
 
         private Builder() {
         }
@@ -137,6 +168,14 @@ public final class Dsat {
 
         public Builder plugin(DsatPlugin plugin) {
             plugins.add(plugin);
+            return this;
+        }
+
+        /**
+         * Listens to the run next to the reports of the environment, e.g. to assert on events in a test.
+         **/
+        public Builder listener(RunListener listener) {
+            listeners.add(listener);
             return this;
         }
 
@@ -202,14 +241,18 @@ public final class Dsat {
             ElementSourceRegistry elementSources = new ElementSourceRegistry();
             elementSources.register(new CsvElementSourcePlugin());
             ScenarioSourceRegistry scenarioSources = ScenarioSourceRegistry.builtIn();
+            ReporterRegistry reporters = ReporterRegistry.builtIn();
             ActionRegistry actions = new ActionRegistry();
-            registerPlugins(new CorePluginRegistry(executors, elementSources, scenarioSources, actions), actions);
+            registerPlugins(new CorePluginRegistry(executors, elementSources, scenarioSources, reporters, actions),
+                    actions);
 
             Environment environment = loadEnvironment();
+            List<RunListener> allListeners = new ArrayList<>(reporters.create(environment));
+            allListeners.addAll(listeners);
             List<ScenarioDefinition> definitions = loadScenarios(scenarioSources);
             List<ExecutableScenario> planned =
                     new ScenarioPlanner(environment, executors, elementSources, actions).plan(definitions);
-            return new Dsat(environment, executors, actions, planned);
+            return new Dsat(environment, executors, actions, planned, new CompositeRunListener(allListeners));
         }
 
         private void registerPlugins(CorePluginRegistry registry, ActionRegistry actions) {

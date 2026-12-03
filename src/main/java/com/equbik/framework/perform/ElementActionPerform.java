@@ -2,6 +2,7 @@ package com.equbik.framework.perform;
 
 import com.equbik.dsat.api.ActionContext;
 import com.equbik.dsat.api.ExecutorSession;
+import com.equbik.dsat.api.RunListener;
 import com.equbik.dsat.api.ScenarioContext;
 import com.equbik.framework.actions.ActionRegistry;
 import com.equbik.framework.context.Substitution;
@@ -36,6 +37,7 @@ public class ElementActionPerform {
     private final String action;
     private final Status previousStatus;
     private final ActionRegistry registry;
+    private final RunListener listener;
 
     public ElementActionPerform(ExecutorSession execution, Element element,
                                 Map<String, String> variables, Status status, ScenarioContext scenario) {
@@ -45,6 +47,12 @@ public class ElementActionPerform {
     public ElementActionPerform(ExecutorSession execution, Element element,
                                 Map<String, String> variables, Status status, ScenarioContext scenario,
                                 ActionRegistry registry) {
+        this(execution, element, variables, status, scenario, registry, RunListener.none());
+    }
+
+    public ElementActionPerform(ExecutorSession execution, Element element,
+                                Map<String, String> variables, Status status, ScenarioContext scenario,
+                                ActionRegistry registry, RunListener listener) {
         this.execution = execution;
         this.element = element;
         this.variables = variables;
@@ -52,29 +60,44 @@ public class ElementActionPerform {
         this.action = element.getActionType();
         this.previousStatus = status;
         this.registry = registry;
+        this.listener = listener;
         logger.info("Element action is being performed: " + this);
     }
 
     public ActionResult getAction() {
         ActionResult result = new ActionResult();
-        if (previousStatus.equals(Status.Success) || previousStatus.equals(Status.Null)) {
-            logger.fine("Previous result is: " + previousStatus + ". Continue performing...");
-            return invokeAction(result);
-        } else {
-            return skippingPart(result);
+        com.equbik.dsat.api.ActionResult outcome;
+        try {
+            if (previousStatus.equals(Status.Success) || previousStatus.equals(Status.Null)) {
+                logger.fine("Previous result is: " + previousStatus + ". Continue performing...");
+                outcome = invokeAction();
+            } else {
+                outcome = skippingPart();
+            }
+        } catch (RuntimeException e) {
+            // The scenario is aborted by this exception, but the listeners still hear about the element
+            notifyFinished(com.equbik.dsat.api.ActionResult.of(Status.Failed, e.getMessage(),
+                    Map.of("exception", e.getClass().getName())));
+            throw e;
         }
+        result.additional(outcome.status(), outcome.message(), new LinkedHashMap<>(outcome.details()));
+        logger.info("Result is: " + result);
+        notifyFinished(outcome);
+        return result;
     }
 
-    private ActionResult invokeAction(ActionResult result) {
+    // The listener gets a copy of the template: placeholders are not substituted, so secrets are not handed out
+    private void notifyFinished(com.equbik.dsat.api.ActionResult outcome) {
+        listener.actionFinished(outcome, element.copy());
+    }
+
+    private com.equbik.dsat.api.ActionResult invokeAction() {
         ActionRegistry.Registered registered = resolve();
         // The template element stays untouched: substitution and prepare work on a copy
         Element substituted = new Substitution(variables, scenario).apply(element);
         try {
             Element prepared = registered.prepare(substituted, context(substituted));
-            com.equbik.dsat.api.ActionResult outcome = registered.factory().get().execute(context(prepared));
-            result.additional(outcome.status(), outcome.message(), new LinkedHashMap<>(outcome.details()));
-            logger.info("Result is: " + result);
-            return result;
+            return registered.factory().get().execute(context(prepared));
         } catch (RuntimeException e) {
             logger.warning("Action invocation failure. Execution is being Skipped.");
             throw new ElementActionException("Action invocation failure: " + e.getMessage());
@@ -95,10 +118,10 @@ public class ElementActionPerform {
         return new LegacyActionContext(contextElement, execution, variables, scenario);
     }
 
-    private ActionResult skippingPart(ActionResult result) {
+    private com.equbik.dsat.api.ActionResult skippingPart() {
         StatusMessage statusMessage = new StatusMessage(Status.Skipped, element, action);
         logger.warning(element.getId() + " element action " + action + " is being skipped");
-        return result.standard(Status.Skipped, statusMessage.getStatusMessage().trim());
+        return com.equbik.dsat.api.ActionResult.of(Status.Skipped, statusMessage.getStatusMessage().trim(), Map.of());
     }
 
     @Override

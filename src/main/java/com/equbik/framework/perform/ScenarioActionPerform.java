@@ -1,6 +1,7 @@
 package com.equbik.framework.perform;
 
 import com.equbik.dsat.api.ExecutorSession;
+import com.equbik.dsat.api.RunListener;
 import com.equbik.dsat.api.ScenarioContext;
 import com.equbik.framework.actions.ActionRegistry;
 import com.equbik.framework.models.output_models.ScenarioResult;
@@ -32,6 +33,7 @@ public class ScenarioActionPerform {
     private final ExecutorSession execution;
     private final ScenarioContext context;
     private final ActionRegistry registry;
+    private final RunListener listener;
     private final ScenarioResult scenarioResult = new ScenarioResult();
 
     public ScenarioActionPerform(ExecutorSession execution, ExecutableScenario scenario, ScenarioContext context) {
@@ -40,10 +42,16 @@ public class ScenarioActionPerform {
 
     public ScenarioActionPerform(ExecutorSession execution, ExecutableScenario scenario, ScenarioContext context,
                                  ActionRegistry registry) {
+        this(execution, scenario, context, registry, RunListener.none());
+    }
+
+    public ScenarioActionPerform(ExecutorSession execution, ExecutableScenario scenario, ScenarioContext context,
+                                 ActionRegistry registry, RunListener listener) {
         this.execution = execution;
         this.scenario = scenario;
         this.context = context;
         this.registry = registry;
+        this.listener = listener;
         logger.info("Performing scenario: " + this);
     }
 
@@ -51,6 +59,9 @@ public class ScenarioActionPerform {
         return scenario;
     }
 
+    /**
+     * What has been done so far: after an exception the finished steps and actions are still here.
+     **/
     public ScenarioResult getScenarioResult() {
         return scenarioResult;
     }
@@ -60,9 +71,9 @@ public class ScenarioActionPerform {
             scenarioResult.setScenarioName(scenario.name());
             LinkedList<StepActionPerform> stepsList = new LinkedList<>();
             LinkedList<StepResult> stepsResults = new LinkedList<>();
+            scenarioResult.setStepResultsList(stepsResults);
             createStepsMap(scenario, stepsList);
             executeSteps(stepsList, stepsResults);
-            scenarioResult.setStepResultsList(stepsResults);
         } finally {
             closeSession();
         }
@@ -77,7 +88,8 @@ public class ScenarioActionPerform {
                     new HashMap<>(step.variables()),
                     step.name(),
                     context,
-                    registry)
+                    registry,
+                    listener)
             );
         }
     }
@@ -92,8 +104,10 @@ public class ScenarioActionPerform {
 
     private void executeSteps(List<StepActionPerform> stepsList, LinkedList<StepResult> stepsResults) {
         for (StepActionPerform stepAction : stepsList) {
-            stepAction.process(previousStepResult(stepsResults));
+            Status previous = previousStepResult(stepsResults);
+            // Added before it runs, so a step that throws is part of the result
             stepsResults.add(stepAction.getStepResult());
+            stepAction.process(previous);
         }
     }
 

@@ -105,7 +105,7 @@ class DsatBuilderTest {
     }
 
     private Path stubEnv() throws IOException {
-        return write("env.json", "{\"executor\": {\"s\": {\"type\": \"stub\"}}}");
+        return write("env.json", "{\"executor\": {\"s\": {\"type\": \"stub\"}}, \"reports\": []}");
     }
 
     private static Element element(String name, String action) {
@@ -276,7 +276,7 @@ class DsatBuilderTest {
         });
         server.start();
         Path env = write("env.json", "{\"executor\": {\"api\": {\"type\": \"restassured\", \"base_url\": "
-                + "\"http://127.0.0.1:" + server.getAddress().getPort() + "\"}}}");
+                + "\"http://127.0.0.1:" + server.getAddress().getPort() + "\"}}, \"reports\": []}");
         Path scenario = write("scenario.json", """
                 {"name": "ping", "executor": {"name": "api"}, "steps": [{"step_name": "st", "elements": [
                   {"name": "ping", "action": "GETRequest", "marker": "/ping"}, "ping"]}]}""");
@@ -293,7 +293,7 @@ class DsatBuilderTest {
         Path elements = write("elements.csv", "id,scenario,step,name,marker,action_type,code,value,related_element\n"
                 + "1,mixed,st,stored,m,Stub,,,\n");
         Path env = write("env.json", "{\"executor\": {\"s\": {\"type\": \"stub\"}}, \"adapter\": {\"adapter\": \"csv\", "
-                + "\"adapter_path\": \"" + elements.toString().replace("\\", "\\\\") + "\"}}");
+                + "\"adapter_path\": \"" + elements.toString().replace("\\", "\\\\") + "\"}, \"reports\": []}");
         ScenarioDefinition scenario = new ScenarioDefinition("mixed", null, new ExecutorRef(null), null,
                 List.of(new StepDefinition("st", List.of(new ElementRef("stored"),
                         new InlineElement(element("inline", "Stub"))), Map.of())),

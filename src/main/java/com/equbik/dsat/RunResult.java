@@ -1,8 +1,6 @@
 package com.equbik.dsat;
 
-import com.equbik.framework.models.output_models.ActionResult;
 import com.equbik.framework.models.output_models.ScenarioResult;
-import com.equbik.framework.models.output_models.StepResult;
 import com.equbik.framework.models.output_models.SuiteResult;
 import com.equbik.framework.services.dictionaries.Status;
 
@@ -10,7 +8,7 @@ import java.util.List;
 
 /**
  * What {@link Dsat#run()} returns. Running never exits the JVM; the caller decides what to do with the result.
- * Reports and the roll-up of statuses come with the reporters (step 7).
+ * The reports have been written by then (they are listeners of the run).
  **/
 public final class RunResult {
 
@@ -29,29 +27,15 @@ public final class RunResult {
     }
 
     /**
-     * {@link Status#Failed} when any action failed, {@link Status#Success} otherwise.
+     * The roll-up of every action: {@link Status#Failed} when any action failed or a scenario threw,
+     * else {@link Status#Success} (see {@code StatusRollUp} for the other values).
      **/
     public Status status() {
-        for (ScenarioResult scenario : scenarioResults()) {
-            if (scenario.getStepResultsList() == null) {
-                continue;
-            }
-            for (StepResult step : scenario.getStepResultsList()) {
-                if (step.getActionResultsList() == null) {
-                    continue;
-                }
-                for (ActionResult action : step.getActionResultsList()) {
-                    if (action.getStatus() == Status.Failed) {
-                        return Status.Failed;
-                    }
-                }
-            }
-        }
-        return Status.Success;
+        return suite.getStatus();
     }
 
     /**
-     * 0 when the run passed, 1 when any action failed.
+     * 0 unless the run failed, then 1.
      **/
     public int exitCode() {
         return status() == Status.Failed ? 1 : 0;

@@ -1,0 +1,73 @@
+package com.equbik.framework.reports;
+
+import com.equbik.dsat.DsatException;
+import com.equbik.dsat.api.ReporterPlugin;
+import com.equbik.dsat.api.RunListener;
+import com.equbik.framework.models.input_models.Environment;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Function;
+
+/**
+ * Emil Vasilyev
+ * emilvasily@gmail.com
+ * https://www.linkedin.com/in/emilvas/
+ **/
+
+public final class ReporterRegistry {
+
+    /*
+     * ReporterRegistry class creates the listeners of the reports section of the environment, each with the
+     * plug-in of its type. It knows no report type itself. Without the section the built-in JSON report is
+     * written; an empty section switches the reports off. The type is unique among the plug-ins
+     */
+
+    private final Map<String, ReporterPlugin> byType = new TreeMap<>();
+
+    // JSON belongs to core (decision 8.1)
+    public static ReporterRegistry builtIn() {
+        ReporterRegistry registry = new ReporterRegistry();
+        registry.register(new JsonReporterPlugin());
+        return registry;
+    }
+
+    public synchronized void register(ReporterPlugin plugin) {
+        String key = plugin.type().toLowerCase(Locale.ROOT);
+        ReporterPlugin existing = byType.putIfAbsent(key, plugin);
+        if (existing != null) {
+            throw new IllegalStateException("Reporter type '" + plugin.type() + "' is registered twice: "
+                    + existing.getClass().getName() + " and " + plugin.getClass().getName());
+        }
+    }
+
+    public List<RunListener> create(Environment environment) {
+        return create(environment, System::getenv);
+    }
+
+    public List<RunListener> create(Environment environment, Function<String, String> variables) {
+        List<Environment.Report> entries = environment.getReports() == null
+                ? List.of(new Environment.Report(new ObjectMapper().createObjectNode().put("type", "json")))
+                : environment.getReports();
+        List<RunListener> listeners = new ArrayList<>();
+        for (int i = 0; i < entries.size(); i++) {
+            Environment.Report entry = entries.get(i);
+            String where = "Report " + (i + 1) + " of the environment";
+            if (entry == null || entry.getType() == null) {
+                throw new DsatException(where + " has no type");
+            }
+            ReporterPlugin plugin = byType.get(entry.getType().toLowerCase(Locale.ROOT));
+            if (plugin == null) {
+                throw new DsatException(where + " has type '" + entry.getType()
+                        + "' with no plug-in. Known types: " + byType.keySet());
+            }
+            listeners.add(plugin.create(new EnvironmentReportConfig(entry, variables)));
+        }
+        return listeners;
+    }
+
+}

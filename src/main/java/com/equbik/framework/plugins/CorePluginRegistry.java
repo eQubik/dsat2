@@ -5,11 +5,13 @@ import com.equbik.dsat.api.DsatPlugin;
 import com.equbik.dsat.api.ElementSourcePlugin;
 import com.equbik.dsat.api.ExecutorPlugin;
 import com.equbik.dsat.api.PluginRegistry;
+import com.equbik.dsat.api.ReporterPlugin;
 import com.equbik.dsat.api.ScenarioSourcePlugin;
 import com.equbik.framework.actions.ActionRegistry;
 import com.equbik.framework.adapters.ElementSourceRegistry;
 import com.equbik.framework.executors.ExecutorRegistry;
 import com.equbik.framework.input.ScenarioSourceRegistry;
+import com.equbik.framework.reports.ReporterRegistry;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -30,14 +32,17 @@ public final class CorePluginRegistry implements PluginRegistry {
     private final ExecutorRegistry executors;
     private final ElementSourceRegistry elementSources;
     private final ScenarioSourceRegistry scenarioSources;
+    private final ReporterRegistry reporters;
     private final ActionRegistry actions;
     private final Map<String, Class<?>> registered = new LinkedHashMap<>();
 
     public CorePluginRegistry(ExecutorRegistry executors, ElementSourceRegistry elementSources,
-                              ScenarioSourceRegistry scenarioSources, ActionRegistry actions) {
+                              ScenarioSourceRegistry scenarioSources, ReporterRegistry reporters,
+                              ActionRegistry actions) {
         this.executors = executors;
         this.elementSources = elementSources;
         this.scenarioSources = scenarioSources;
+        this.reporters = reporters;
         this.actions = actions;
     }
 
@@ -64,6 +69,11 @@ public final class CorePluginRegistry implements PluginRegistry {
     @Override
     public void scenarioSource(ScenarioSourcePlugin source) {
         scenarioSources.register(source);
+    }
+
+    @Override
+    public void reporter(ReporterPlugin reporter) {
+        reporters.register(reporter);
     }
 
     @Override

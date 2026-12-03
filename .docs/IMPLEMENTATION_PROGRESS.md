@@ -1,4 +1,4 @@
-# DSAT – Implementation progress (steps 0–6 of the modular architecture)
+# DSAT – Implementation progress (steps 0–7 of the modular architecture)
 
 Status date: December 4, 2026. Spec: `MODULAR_ARCHITECTURE_PROPOSAL.md` (section 8 decisions win
 over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OVERVIEW.md`.
@@ -16,23 +16,64 @@ over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OV
 
 | 6 Canonical input + scenario source SPI + `Dsat` builder | step 6 commit in `git log` (details: section 1c) | `api`: `ScenarioDefinition`, `StepDefinition`, `StepItem` (`ElementRef`, `InlineElement`), `ExecutorRef`, `SuiteDefinition`, `SourceInfo`, `InputRef`, `ScenarioSourcePlugin`, `PluginRegistry.scenarioSource(...)`; `framework/input`: `ScenarioSourceRegistry`, `json/JsonScenarioSourcePlugin`; `framework/pipeline`: `ScenarioPlanner` (resolve + bind + validate), `ExecutableScenario`, `ExecutableStep`; `framework/plugins`: `SeleniumPlugin`, `RestAssuredPlugin`, `SqlitePlugin`, `CorePluginRegistry` + `META-INF/services/com.equbik.dsat.api.DsatPlugin`; `com.equbik.dsat`: `Dsat` (builder), `RunResult`, `DsatException`, `ValidationException`; `Launcher` is a thin main; `DSAT`, `SuiteActionPerform`, `Scenario`, `Step`, `Adapter` deleted |
 
-`mvn test`: 166 tests, all green. Maven is not on PATH here:
+| 7 Reporter SPI | step 7 commit in `git log` (details: section 1d) | `api`: `ReporterPlugin`, `RunListener`, `ReportConfig`, `SuiteInfo`, `PluginRegistry.reporter`; `framework/reports`: `ReporterRegistry`, `EnvironmentReportConfig`, `CompositeRunListener`, built-in `json` reporter (`JsonReporterPlugin`/`JsonRunListener`); `Environment.reports` (absent = JSON as before); `Dsat.builder().listener(..)`; `StatusRollUp` on step/scenario/suite results (also in the JSON); `ScenarioFailure`: a throwing scenario becomes a Failed scenario, the report is written and the exit code is 1; `JSONParser.convertSuite` deleted |
+
+`mvn test`: 185 tests, all green. Maven is not on PATH here:
 `C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd` (3.8.1).
 JDK 17; the pom targets 17 although the docs say Java 21.
 
-## 2. Remaining (steps 7–9 of section 6, not started)
+## 2. Remaining (steps 8–9 of section 6, not started)
 
-7 Reporter SPI · 8 Maven split + standard bundle · 9 External `plugins/` directory.
+8 Maven split + standard bundle · 9 External `plugins/` directory.
 Details and "done when" criteria: section 6 of the proposal.
 
-State handed to step 7: `Dsat.builder()...build().run()` is the one entry point (section 1c); `run()` returns
-a `RunResult` that wraps the legacy `SuiteResult` and `Launcher` still prints it with
-`JSONParser.convertSuite(result.suite())` (no reporter yet, no listener/`pluginDir` on the builder).
-`PluginRegistry` has `executor`, `elementSource`, `scenarioSource` and `actions`; no `reporter` yet.
+State handed to step 8: `Dsat.builder()...build().run()` is the one entry point; `run()` reports to listeners
+(section 1d) and returns a `RunResult` (`suite()`, `scenarioResults()`, `status()` = suite roll-up, `exitCode()`);
+`Launcher` is a thin main that only maps the result to the exit code. `PluginRegistry` has `executor`,
+`elementSource`, `scenarioSource`, `reporter` and `actions`. No `pluginDir` on the builder yet (step 9).
 `ScenarioContext` flows `Dsat.run` -> `ExecutorRegistry.open` and `ScenarioActionPerform` ->
 `StepActionPerform` -> `ElementActionPerform` -> `LegacyActionContext.scenario()`.
 `LegacyActionContext.service()` still returns `Optional.empty()` (no services until a later step).
 Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenario channel (section 1a).
+
+## 1d. Step 7 details (commit: see `git log`)
+
+- `api`: `ReporterPlugin` (`type()`, `create(ReportConfig)`), `RunListener` (4 default no-op methods as in 4.5 plus
+  `RunListener.none()`), `ReportConfig` (`type()`, `get(name)` -> String or null, `as(Class)`), `SuiteInfo(name,
+  scenarios)`; `PluginRegistry.reporter(...)`. `ScenarioResult`/`SuiteResult` in the signatures are the existing
+  `framework.models.output_models` classes (as `Element` already is); `actionFinished` gets the api `ActionResult`.
+- Core `framework/reports`: `ReporterRegistry` (`builtIn()`, `register`, `create(environment)`), `EnvironmentReportConfig`
+  (raw entry; `${env:NAME}` in text values resolved once, a missing variable is a `DsatException` naming the report),
+  `CompositeRunListener` (a listener that throws is logged and does not stop the others or the run),
+  `JsonReporterPlugin` / `JsonRunListener` / `JsonReportConfig` (the built-in `json` reporter: `results/<suite>.json`,
+  optional `output` directory; unknown properties fail). `JSONParser.convertSuite` is deleted, `Launcher` no longer writes.
+- `Environment.reports`: list of `{type, ...}`. **No section: the JSON report as before. Empty list: no reports.**
+  Unknown/missing type is a `DsatException` at `build()` listing the known types. `create()` of each reporter runs in
+  `build()` (so a bad config fails before anything runs); the files are written by the listener's events only, so
+  `build()` stays a dry run. `Dsat.builder().listener(RunListener)` adds listeners next to the configured reports.
+- Events: `suiteStarted` (before the first scenario), `actionFinished(result, element)` after each element (executed,
+  Skipped after an earlier failure, or thrown), `scenarioFinished`, `suiteFinished` in a `finally`.
+- Status roll-up: `StatusRollUp` (Failed > Success > Skipped > Null) behind `getStatus()` of `StepResult`,
+  `ScenarioResult`, `SuiteResult`; it is also in the JSON report (new `status` field on step/scenario/suite).
+  `RunResult.status()` is the suite roll-up, `exitCode()` is 1 only for Failed.
+- "Report written even when a scenario throws": `Dsat.run` catches a `RuntimeException` per scenario (also from opening
+  the executor) and `ScenarioFailure.record` adds a Failed action (`actionInfo` = message, `exception` = class name)
+  to the step that was running, or to a step named `scenario setup` when no step started. `ScenarioActionPerform`/
+  `StepActionPerform` now keep their partial results visible (`getScenarioResult()` after an exception);
+  `startScenario()` still throws (`ScenarioCloseTest`). The session is still closed in `finally`.
+- Tests: `RunReportingTest` (event order, skipped, template element, throwing scenario + JSON written, executor that
+  does not open, throwing listener, plug-in reporter + config, unknown type, build writes nothing), `ReporterRegistryTest`
+  (default / empty / several / errors / `${env}` / JSON file with status / roll-up). Test envs that run use `"reports": []`.
+
+### Judgment calls in step 7 (the doc is silent; check them)
+
+- A throwing scenario no longer aborts the suite: the following scenarios run (before: the exception escaped, no
+  report). Only `RuntimeException` is caught; an `Error` still escapes, but `suiteFinished` is called first.
+- The element passed to `actionFinished` is a copy of the unsubstituted template (no secrets in reports).
+- A throwing action is still converted to `ElementActionException` (9.5d "any exception into a Failed result" is not
+  done at the element level; the scenario ends at that element, as before). Not in the step 7 list.
+- Report files that can't be written are logged, not an error (as before).
+- Not implemented: duration per step/scenario/suite; per-step events; a `reports` entry other than `json` ships none.
 
 ## 1c. Step 6 details (commit: see `git log`)
 

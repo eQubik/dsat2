@@ -1,7 +1,7 @@
 package com.equbik.dsat.api;
 
 /**
- * What a {@link DsatPlugin} can contribute. Reporters are added with their own SPI (step 7).
+ * What a {@link DsatPlugin} can contribute.
  **/
 public interface PluginRegistry {
 
@@ -10,6 +10,8 @@ public interface PluginRegistry {
     void elementSource(ElementSourcePlugin source);
 
     void scenarioSource(ScenarioSourcePlugin source);
+
+    void reporter(ReporterPlugin reporter);
 
     /**
      * Bundles with many actions.

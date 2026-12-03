@@ -1,11 +1,8 @@
 package com.equbik.framework.services;
 
 import com.equbik.framework.models.input_models.Environment;
-import com.equbik.framework.models.output_models.SuiteResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import java.io.File;
-import java.io.IOException;
 import java.util.logging.Logger;
 
 /**
@@ -32,21 +29,6 @@ public class JSONParser {
         } catch (Exception e) {
             logger.warning("Environment is set to Null, whole execution will be skipped: " + e.getMessage());
             return null;
-        }
-    }
-
-    public static void convertSuite(SuiteResult suiteResult) {
-        ObjectMapper objectMapper = new ObjectMapper();
-        try {
-            File directory = new File("results");
-            if (!directory.exists()) {
-                boolean isMkdir = directory.mkdirs();
-                logger.info("Creating directory: " + isMkdir);
-            }
-            File file = new File(directory + "/" + suiteResult.getSuiteName() + ".json");
-            objectMapper.writerWithDefaultPrettyPrinter().writeValue(file, suiteResult);
-        } catch (IOException e) {
-            logger.warning("Error creating suite result: " + e.getMessage());
         }
     }
 
