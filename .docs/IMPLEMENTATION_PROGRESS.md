@@ -1,4 +1,4 @@
-# DSAT – Implementation progress (steps 0–5 of the modular architecture)
+# DSAT – Implementation progress (steps 0–6 of the modular architecture)
 
 Status date: December 4, 2026. Spec: `MODULAR_ARCHITECTURE_PROPOSAL.md` (section 8 decisions win
 over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OVERVIEW.md`.
@@ -14,27 +14,73 @@ over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OV
 | 4 Context + generic substitution | `7461954` (details: section 1a) | `framework/context`: `DefaultScenarioContext`/`DefaultSuiteContext` (ConcurrentHashMap, typed `get`, `put(k, null)` removes), `ElementData` (keys `element.<id>.id` / `element.<id>.value`), `Substitution` (works on `Element.copy()`); `StaticVariables` deleted; REST url/token logic in `RestActions.prepare`; `DSAT.performSuite` creates a suite context per run and a scenario context per scenario |
 | 5 Element source SPI | step 5 commit in `git log` (details: section 1b) | `api`: `ElementSourcePlugin`, `ElementSource`, `SourceConfig`, `PluginRegistry.elementSource(...)`; core `framework/adapters`: `ElementSourceRegistry` (`builtIn()`, `register`, `open(environment)`), `EnvironmentSourceConfig`, `ElementIndex` (the single indexer, fails on unmatched names); `csv/CsvElementSource(+Plugin, Config)` with the optional trailing `attributes` column; `sql/SqliteElementSource(+Plugin, Config)`; `Environment.Adapter` = `type` + raw node; `AdapterConfig`, `AdapterConfigProvider`, `AdapterProvider`, `AdapterMethods`, `ElementsPerStep`, `AdapterCSV/SQL`, `CSV/SQLElementsPerStep`, `Map*Elements`, `Adapters` enum deleted |
 
-`mvn test`: 123 tests, all green. Maven is not on PATH here:
+| 6 Canonical input + scenario source SPI + `Dsat` builder | step 6 commit in `git log` (details: section 1c) | `api`: `ScenarioDefinition`, `StepDefinition`, `StepItem` (`ElementRef`, `InlineElement`), `ExecutorRef`, `SuiteDefinition`, `SourceInfo`, `InputRef`, `ScenarioSourcePlugin`, `PluginRegistry.scenarioSource(...)`; `framework/input`: `ScenarioSourceRegistry`, `json/JsonScenarioSourcePlugin`; `framework/pipeline`: `ScenarioPlanner` (resolve + bind + validate), `ExecutableScenario`, `ExecutableStep`; `framework/plugins`: `SeleniumPlugin`, `RestAssuredPlugin`, `SqlitePlugin`, `CorePluginRegistry` + `META-INF/services/com.equbik.dsat.api.DsatPlugin`; `com.equbik.dsat`: `Dsat` (builder), `RunResult`, `DsatException`, `ValidationException`; `Launcher` is a thin main; `DSAT`, `SuiteActionPerform`, `Scenario`, `Step`, `Adapter` deleted |
+
+`mvn test`: 166 tests, all green. Maven is not on PATH here:
 `C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd` (3.8.1).
 JDK 17; the pom targets 17 although the docs say Java 21.
 
-## 2. Remaining (steps 6–9 of section 6, not started)
+## 2. Remaining (steps 7–9 of section 6, not started)
 
-6 Canonical input +
-scenario source SPI + `Dsat` builder · 7 Reporter SPI · 8 Maven split + standard bundle ·
-9 External `plugins/` directory. Details and "done when" criteria: section 6 of the proposal.
+7 Reporter SPI · 8 Maven split + standard bundle · 9 External `plugins/` directory.
+Details and "done when" criteria: section 6 of the proposal.
 
-State handed to step 6: `DSAT` loads the elements once (`ElementSourceRegistry.open(environment)` ->
-`load()` -> `ElementIndex`) and gets each scenario's `Adapter` (step name -> elements) from
-`ElementIndex.forScenario(scenario)`, which fails with an `AdapterException` for every unmatched element name.
-`Adapter` is now only that per-scenario result holder; `ScenarioActionPerform` still takes it. Step 6 should
-replace it with the canonical model (inline elements, scenario-local dictionary 8.4) and make the `adapter`
-section optional. `ElementSourceRegistry.builtIn()` lists CSV and SQLite in-module (like `ExecutorRegistry`);
-the `PluginRegistry` has `executor`, `elementSource` and `actions` only.
-`ScenarioContext` is real and flows `DSAT` -> `ExecutorRegistry.open` and
-`ScenarioActionPerform` -> `StepActionPerform` -> `ElementActionPerform` -> `LegacyActionContext.scenario()`.
+State handed to step 7: `Dsat.builder()...build().run()` is the one entry point (section 1c); `run()` returns
+a `RunResult` that wraps the legacy `SuiteResult` and `Launcher` still prints it with
+`JSONParser.convertSuite(result.suite())` (no reporter yet, no listener/`pluginDir` on the builder).
+`PluginRegistry` has `executor`, `elementSource`, `scenarioSource` and `actions`; no `reporter` yet.
+`ScenarioContext` flows `Dsat.run` -> `ExecutorRegistry.open` and `ScenarioActionPerform` ->
+`StepActionPerform` -> `ElementActionPerform` -> `LegacyActionContext.scenario()`.
 `LegacyActionContext.service()` still returns `Optional.empty()` (no services until a later step).
 Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenario channel (section 1a).
+
+## 1c. Step 6 details (commit: see `git log`)
+
+- Pipeline: `ScenarioSourceRegistry.load(input)` -> `List<ScenarioDefinition>` -> `ScenarioPlanner.plan(...)`
+  (resolve elements, bind executor, validate, all problems in ONE `ValidationException`) -> `ExecutableScenario`s
+  -> run. `Dsat.build()` does everything except opening executors (a dry run, 3.4); `run()` opens one session per
+  scenario and returns `RunResult` (`suite()`, `scenarioResults()`, `status()`, `exitCode()` 0/1).
+- Input selection: `type:path` prefix (`json:`; a prefix needs >= 2 chars so `C:\x` is a path), else the single
+  plug-in whose `supports` accepts the path, else `DsatException` (ambiguous / none). A directory is read
+  non-recursively, sorted, unsupported files skipped. Unknown prefix lists the known types.
+- Built-in JSON source: one file = one scenario; fields `name`, `description`, `executor{name}`, `elements`,
+  `steps[{step_name|name, elements[ "ref" | {inline} ]}]`, `variables`, `depends_on`, `tags`; unknown properties
+  fail naming the known ones; `executor.remote` is rejected (8.3a). Inline element = `id` (optional), `name`,
+  `action`, `marker`, `code`, `value`, `related_element`, `attributes`.
+- Planner: scenario-local dictionary of named inline elements (8.4; a duplicate name is an error); a string
+  reference is looked up in the dictionary first, then in the element source (opened only if some reference
+  needs it, so the `adapter` section is optional); action names are checked against `ActionRegistry` (unknown
+  action, none given); executor omitted -> the only one of the environment (8.3b), else an error listing
+  them; unknown executor key / type are problems; a scenario needs a name, >= 1 step, named non-empty steps.
+  Variables = scenario variables overridden by step variables. Every problem is prefixed with the origin
+  (`file: scenario 'x', step 'y': ...`).
+- Plug-ins: `SeleniumPlugin`, `RestAssuredPlugin`, `SqlitePlugin` bundle the in-module executors/actions/sources;
+  `Dsat.build()` discovers `DsatPlugin` and `Action` via `ServiceLoader` (`discovery(false)` turns it off),
+  then adds the explicit `.plugin(..)`, `.action(..)`. The same plug-in class registered twice collapses
+  (by id); a different class with the same id is an `IllegalStateException`. CSV element source and the JSON
+  scenario source are always on (core built-ins).
+- Proof of "done when": `LineScenarioSourcePlugin` (test fixture, a `.lines` format) is added through a
+  throw-away `DsatPlugin` in `DsatBuilderTest` with no change to core.
+- Tests: `JsonScenarioSourcePluginTest`, `ScenarioSourceRegistryTest`, `ScenarioPlannerTest`,
+  `DsatBuilderTest` (incl. end-to-end REST run through a file-based env against a local `HttpServer`),
+  rewritten `ElementIndexTest`, `ScenarioCloseTest`; `SuiteExecutorValidationTest` removed (covered by the
+  planner/JSON tests).
+
+### Judgment calls in step 6 (the doc is silent; check them)
+
+- The builder lives in `com.equbik.dsat` (not `com.equbik`): `DSAT.java` and `Dsat.java` would collide on
+  Windows. `DSAT` is deleted.
+- Inline element `id` is optional; `${ref:..}`/outputs need an explicit id. Inline `relatedElement` defaults
+  to null, CSV rows keep `""` (bug 3.2#3 untouched).
+- No multi-scenario JSON arrays: one file = one scenario. A directory input is non-recursive, so an `env.json`
+  lying in the same directory would be read as a scenario.
+- An empty step and missing names are now validation errors at `build()` (before: a runtime
+  `StepActionException`). Unknown actions in unskipped or skipped elements alike fail at `build()`.
+- The CLI exit code is 1 when any action failed (before: 0 always), 2 for usage / `DsatException`.
+- `ElementIndex` is storage-only now (`find`, `definedNames`); unmatched names are reported by the planner.
+- `ExecutorRegistry.builtIn()`, `ElementSourceRegistry.builtIn()` and `ActionRegistry.builtIn()` remain for
+  tests; SQLite is no longer in the core registry used by the builder (it comes with `SqlitePlugin`).
+- Not implemented (later steps): `pluginDir` (9), `listener`/reporters (7), `dependsOn`/`tags` handling.
 
 ## 1b. Step 5 details (commit: see `git log`)
 
@@ -102,7 +148,7 @@ Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenari
 ### 3.1 Design decisions taken in steps 0–3 (check against the doc)
 
 - `PluginRegistry` is partial (agreed with the user): `executor()`, `actions()` and, since step 5,
-  `elementSource()`; no `scenarioSource`/`reporter` yet (steps 6-7).
+  `elementSource()` and (step 6) `scenarioSource()`; no `reporter` yet (step 7).
 - The api reuses `Element` and `Status` from the `framework` packages (they move in step 8).
 - `ActionResult.of(...)` is an additive helper required by the legacy bridge.
 - Superseded in step 4: `LegacyActionContext.scenario()` now returns the real context, and substitution is
@@ -138,9 +184,8 @@ Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenari
 
 ### 3.2 Pre-existing bugs found
 
-1. `JSONParser.parseScenario/parseEnvironment` take JSON content, but `SuiteActionPerform` passes
-   file paths, so the CLI entry fails with an NPE. Tests read file content themselves; `DSAT` therefore
-   has no end-to-end test. Not fixed. (Step 6.)
+1. FIXED in step 6: the CLI passed file paths where content was expected (NPE). `Dsat.build()` now reads
+   the environment file and the scenario sources read their files; `DsatBuilderTest` runs end to end.
 2. FIXED in step 3: a `Long` socket/connection timeout caused a `ClassCastException` (and B6 lost the
    first timeout). The example `env.json` has `socket_timeout`/`connection_timeout` = 5000 again.
 3. CSV-loaded elements have `relatedElement == ""` (not null), so the `relatedElement == null`
@@ -164,14 +209,14 @@ Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenari
 ```
 Context: Java / Maven test automation framework (DSAT) in C:\Users\Emil\IdeaProjects\DSAT2.
 The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-5 are done and
-committed: 9f4abf1, b4891be, 4a0a8b5, c4c2fcb, 7461954, and the step 5 commit in `git log`), then
+committed: 9f4abf1, b4891be, 4a0a8b5, c4c2fcb, 7461954, and the step 5 and 6 commits in `git log`), then
 .docs\MODULAR_ARCHITECTURE_PROPOSAL.md: section 8 (decisions, final; they win over code sketches),
-then section 5 (canonical input), section 3.4 (builder), section 6 (step 6) and the sections it refers to, and .docs\PROJECT_OVERVIEW.md for current-code facts.
+then section 4.5 (reports), section 3.4 (builder), section 6 (step 7) and the sections it refers to, and .docs\PROJECT_OVERVIEW.md for current-code facts.
 
-Task: implement step 6 of section 6 only (Canonical input + scenario source SPI + Dsat builder), exactly as the proposal describes it.
+Task: implement step 7 of section 6 only (Reporter SPI), exactly as the proposal describes it.
 Check section 6 of the proposal for the "done when" criteria and the exact scope before starting.
 
-Rules: do not start step 7. Keep it compiling and behaviour-preserving; run mvn test (Maven is at
+Rules: do not start step 8. Keep it compiling and behaviour-preserving; run mvn test (Maven is at
 C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd, not on PATH).
 One commit with the trailer "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>",
 using a pathspec commit so the user's staged deletion of experiments/Main.java stays out. Use the

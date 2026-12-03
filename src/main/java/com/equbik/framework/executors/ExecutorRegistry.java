@@ -44,13 +44,25 @@ public final class ExecutorRegistry {
     }
 
     public ExecutorSession open(Environment environment, String name, ScenarioContext context) {
+        Environment.Executor entry = entry(environment, name);
+        return plugin(name, entry).open(new EnvironmentExecutorConfig(name, entry), context);
+    }
+
+    /**
+     * The plug-in that serves the executor entry of the environment, without opening anything.
+     **/
+    public ExecutorPlugin resolve(Environment environment, String name) {
+        return plugin(name, entry(environment, name));
+    }
+
+    private Environment.Executor entry(Environment environment, String name) {
         Environment.Executor entry = environment.getExecutor() == null ? null : environment.getExecutor().get(name);
         if (entry == null) {
             String defined = environment.getExecutor() == null ? "[]" : new TreeMap<>(environment.getExecutor()).keySet().toString();
             logger.warning("Executor is not defined in the environment. Execution is being skipped.");
             throw new ExecutorException("Executor '" + name + "' is not defined in the environment. Defined: " + defined);
         }
-        return plugin(name, entry).open(new EnvironmentExecutorConfig(name, entry), context);
+        return entry;
     }
 
     private ExecutorPlugin plugin(String name, Environment.Executor entry) {

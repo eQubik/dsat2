@@ -2,17 +2,16 @@ package com.equbik.framework.perform;
 
 import com.equbik.dsat.api.ExecutorSession;
 import com.equbik.dsat.api.ScenarioContext;
-import com.equbik.framework.adapters.Adapter;
-import com.equbik.framework.models.input_models.Scenario;
-import com.equbik.framework.models.input_models.Step;
+import com.equbik.framework.actions.ActionRegistry;
 import com.equbik.framework.models.output_models.ScenarioResult;
 import com.equbik.framework.models.output_models.StepResult;
+import com.equbik.framework.pipeline.ExecutableScenario;
+import com.equbik.framework.pipeline.ExecutableStep;
 import com.equbik.framework.services.dictionaries.Status;
 
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Map;
 import java.util.logging.Logger;
 
 /**
@@ -29,22 +28,26 @@ public class ScenarioActionPerform {
      */
 
     private static final Logger logger = Logger.getLogger(ScenarioActionPerform.class.getName());
-    private final Scenario scenario;
-    private final Adapter adapter;
+    private final ExecutableScenario scenario;
     private final ExecutorSession execution;
     private final ScenarioContext context;
+    private final ActionRegistry registry;
     private final ScenarioResult scenarioResult = new ScenarioResult();
 
-    public ScenarioActionPerform(ExecutorSession execution, Adapter adapter, Scenario scenario,
-                                 ScenarioContext context) {
+    public ScenarioActionPerform(ExecutorSession execution, ExecutableScenario scenario, ScenarioContext context) {
+        this(execution, scenario, context, ActionRegistry.builtIn());
+    }
+
+    public ScenarioActionPerform(ExecutorSession execution, ExecutableScenario scenario, ScenarioContext context,
+                                 ActionRegistry registry) {
         this.execution = execution;
-        this.adapter = adapter;
         this.scenario = scenario;
         this.context = context;
+        this.registry = registry;
         logger.info("Performing scenario: " + this);
     }
 
-    public Scenario getScenario() {
+    public ExecutableScenario getScenario() {
         return scenario;
     }
 
@@ -54,7 +57,7 @@ public class ScenarioActionPerform {
 
     public void startScenario() {
         try {
-            scenarioResult.setScenarioName(scenario.getName());
+            scenarioResult.setScenarioName(scenario.name());
             LinkedList<StepActionPerform> stepsList = new LinkedList<>();
             LinkedList<StepResult> stepsResults = new LinkedList<>();
             createStepsMap(scenario, stepsList);
@@ -65,14 +68,16 @@ public class ScenarioActionPerform {
         }
     }
 
-    private void createStepsMap(Scenario scenario, List<StepActionPerform> stepsList) {
-        for (Step step : scenario.getSteps()) {
+    private void createStepsMap(ExecutableScenario scenario, List<StepActionPerform> stepsList) {
+        for (ExecutableStep step : scenario.steps()) {
+            logger.info("Variables for " + step.name() + " initialized: " + step.variables());
             stepsList.add(new StepActionPerform(
                     execution,
-                    adapter.stepElements().get(step.getStepName()),
-                    initializeStepVariables(step),
-                    step.getStepName(),
-                    context)
+                    step.elements(),
+                    new HashMap<>(step.variables()),
+                    step.name(),
+                    context,
+                    registry)
             );
         }
     }
@@ -101,23 +106,10 @@ public class ScenarioActionPerform {
         }
     }
 
-    private Map<String, String> initializeStepVariables(Step step){
-        Map<String, String> variables = new HashMap<>();
-        try {
-            variables.putAll(step.getVariables());
-            logger.info("Variables for " + step.getStepName() + " initialized: " + step.getVariables());
-            return variables;
-        } catch (NullPointerException e) {
-            logger.info("Skipping variables for " + step.getStepName());
-        }
-        return variables;
-    }
-
     @Override
     public String toString() {
         return "ScenarioActionPerform{" +
-                "scenario=" + scenario +
-                ", adapter='" + adapter + '\'' +
+                "scenario='" + scenario.name() + '\'' +
                 ", execution=" + execution +
                 '}';
     }

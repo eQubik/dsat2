@@ -93,6 +93,10 @@ class ApiContractTest {
             }
 
             @Override
+            public void scenarioSource(ScenarioSourcePlugin source) {
+            }
+
+            @Override
             public void actions(ActionProvider provider) {
             }
         };

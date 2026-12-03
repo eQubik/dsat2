@@ -1,16 +1,19 @@
 package com.equbik.framework.perform;
 
 import com.equbik.ExampleFiles;
-import com.equbik.framework.adapters.ElementIndex;
-import com.equbik.framework.adapters.csv.CsvElementSource;
+import com.equbik.dsat.api.InputRef;
+import com.equbik.dsat.api.ScenarioDefinition;
+import com.equbik.framework.actions.ActionRegistry;
+import com.equbik.framework.adapters.ElementSourceRegistry;
 import com.equbik.framework.context.DefaultScenarioContext;
 import com.equbik.framework.context.DefaultSuiteContext;
 import com.equbik.framework.executors.ExecutorRegistry;
+import com.equbik.framework.input.json.JsonScenarioSourcePlugin;
 import com.equbik.framework.models.element_model.Element;
 import com.equbik.framework.models.input_models.Environment;
-import com.equbik.framework.models.input_models.Scenario;
-import com.equbik.framework.models.input_models.Step;
 import com.equbik.framework.models.output_models.ActionResult;
+import com.equbik.framework.pipeline.ExecutableStep;
+import com.equbik.framework.pipeline.ScenarioPlanner;
 import com.equbik.framework.services.JSONParser;
 import com.equbik.framework.services.dictionaries.Status;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -24,6 +27,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -65,15 +69,17 @@ class RestScenarioCharacterisationTest {
         Environment environment = JSONParser.parseEnvironment(ExampleFiles.read("env.json"));
         ((ObjectNode) environment.getExecutor().get("restassured").getRaw())
                 .put("base_url", "http://127.0.0.1:" + server.getAddress().getPort());
-        Scenario scenario = JSONParser.parseScenario(ExampleFiles.read("scenario_api.json"));
-        Step step = scenario.getSteps().get(0);
-        List<Element> elements = new ElementIndex(new CsvElementSource(ExampleFiles.path("elements.csv").toString()).load())
-                .forScenario(scenario).stepElements().get(step.getStepName());
+        ScenarioDefinition definition = new JsonScenarioSourcePlugin()
+                .load(new InputRef(ExampleFiles.path("scenario_api.json").toString())).get(0);
+        ExecutorRegistry executors = ExecutorRegistry.builtIn();
+        ExecutableStep step = new ScenarioPlanner(environment, executors, ElementSourceRegistry.builtIn(),
+                ActionRegistry.builtIn()).plan(List.of(definition)).get(0).steps().get(0);
+        List<Element> elements = step.elements();
 
         DefaultScenarioContext context = new DefaultScenarioContext(new DefaultSuiteContext());
         StepActionPerform perform = new StepActionPerform(
-                ExecutorRegistry.builtIn().open(environment, "restassured", context),
-                elements, step.getVariables(), step.getStepName(), context);
+                executors.open(environment, "restassured", context),
+                elements, new HashMap<>(step.variables()), step.name(), context);
         perform.process(Status.Success);
 
         List<ActionResult> results = perform.getStepResult().getActionResultsList();

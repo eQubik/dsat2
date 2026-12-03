@@ -1,7 +1,10 @@
 package com.equbik;
 
+import com.equbik.dsat.api.InputRef;
+import com.equbik.dsat.api.ScenarioDefinition;
+import com.equbik.dsat.api.ScenarioSourcePlugin;
+import com.equbik.framework.input.json.JsonScenarioSourcePlugin;
 import com.equbik.framework.models.input_models.Environment;
-import com.equbik.framework.models.input_models.Scenario;
 import com.equbik.framework.services.JSONParser;
 import org.junit.jupiter.api.Test;
 
@@ -10,7 +13,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Guards the committed example: it must parse with the current JSON models.
+ * Guards the committed example: it must parse with the current models.
  **/
 class ExampleParsingTest {
 
@@ -30,16 +33,15 @@ class ExampleParsingTest {
 
     @Test
     void scenariosParse() {
-        Scenario ui = JSONParser.parseScenario(ExampleFiles.read("scenario_ui.json"));
-        Scenario api = JSONParser.parseScenario(ExampleFiles.read("scenario_api.json"));
+        ScenarioSourcePlugin json = new JsonScenarioSourcePlugin();
+        ScenarioDefinition ui = json.load(new InputRef(ExampleFiles.path("scenario_ui.json").toString())).get(0);
+        ScenarioDefinition api = json.load(new InputRef(ExampleFiles.path("scenario_api.json").toString())).get(0);
 
-        assertNotNull(ui);
-        assertEquals("example_ui", ui.getName());
-        assertEquals("selenium", ui.getExecutor().getName());
-        assertEquals(List.of("search", "results"), ui.getSteps().stream().map(s -> s.getStepName()).toList());
-        assertEquals("dsat", ui.getSteps().get(0).getVariables().get("$QUERY"));
-        assertNotNull(api);
-        assertEquals("restassured", api.getExecutor().getName());
+        assertEquals("example_ui", ui.name());
+        assertEquals("selenium", ui.executor().name());
+        assertEquals(List.of("search", "results"), ui.steps().stream().map(s -> s.name()).toList());
+        assertEquals("dsat", ui.steps().get(0).variables().get("$QUERY"));
+        assertEquals("restassured", api.executor().name());
     }
 
     @Test

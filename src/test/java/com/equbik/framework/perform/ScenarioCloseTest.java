@@ -1,14 +1,18 @@
 package com.equbik.framework.perform;
 
+import com.equbik.dsat.api.ExecutorRef;
 import com.equbik.dsat.api.ScenarioContext;
-import com.equbik.framework.adapters.Adapter;
+import com.equbik.dsat.api.ScenarioDefinition;
 import com.equbik.framework.context.DefaultScenarioContext;
 import com.equbik.framework.context.DefaultSuiteContext;
-import com.equbik.framework.models.input_models.Scenario;
-import com.equbik.framework.models.input_models.Step;
+import com.equbik.framework.models.element_model.Element;
+import com.equbik.framework.perform.exceptions.ElementActionException;
 import com.equbik.framework.perform.exceptions.StepActionException;
+import com.equbik.framework.pipeline.ExecutableScenario;
+import com.equbik.framework.pipeline.ExecutableStep;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -41,16 +45,25 @@ class ScenarioCloseTest {
         return new DefaultScenarioContext(new DefaultSuiteContext());
     }
 
-    private static Scenario scenario(String... stepNames) {
-        List<Step> steps = java.util.Arrays.stream(stepNames)
-                .map(name -> new Step(name, List.of(), Map.of())).toList();
-        return new Scenario("d", "scn", new Scenario.Executor("stub", null), steps);
+    private static ExecutableScenario scenario(ExecutableStep... steps) {
+        ScenarioDefinition definition = new ScenarioDefinition("scn", "d", new ExecutorRef("stub"), null, null, null,
+                null, null, null);
+        return new ExecutableScenario(definition, "stub", "stub", Arrays.asList(steps));
+    }
+
+    private static ExecutableStep emptyStep() {
+        return new ExecutableStep("st", List.of(), Map.of());
+    }
+
+    private static ExecutableStep stepWithUnknownAction() {
+        Element element = new Element(1, "scn", "st", "e", "", "NoSuchAction", "", "", null);
+        return new ExecutableStep("st", List.of(element), Map.of());
     }
 
     @Test
     void sessionIsClosedOnceAfterASuccessfulScenario() {
         CountingSession session = new CountingSession(null);
-        ScenarioActionPerform perform = new ScenarioActionPerform(session, Map::of, scenario(), context());
+        ScenarioActionPerform perform = new ScenarioActionPerform(session, scenario(), context());
 
         perform.startScenario();
 
@@ -61,8 +74,7 @@ class ScenarioCloseTest {
     @Test
     void sessionIsClosedWhenAStepFailsAndTheExceptionStillPropagates() {
         CountingSession session = new CountingSession(null);
-        Adapter adapter = () -> Map.of("st", List.of());
-        ScenarioActionPerform perform = new ScenarioActionPerform(session, adapter, scenario("st"), context());
+        ScenarioActionPerform perform = new ScenarioActionPerform(session, scenario(emptyStep()), context());
 
         assertThrows(StepActionException.class, perform::startScenario);
 
@@ -70,23 +82,19 @@ class ScenarioCloseTest {
     }
 
     @Test
-    void sessionIsClosedWhenTheAdapterFails() {
+    void sessionIsClosedWhenAnActionCanNotBeResolved() {
         CountingSession session = new CountingSession(null);
-        Adapter adapter = () -> {
-            throw new IllegalStateException("no elements");
-        };
-        ScenarioActionPerform perform = new ScenarioActionPerform(session, adapter, scenario("st"), context());
+        ScenarioActionPerform perform = new ScenarioActionPerform(session, scenario(stepWithUnknownAction()), context());
 
-        IllegalStateException e = assertThrows(IllegalStateException.class, perform::startScenario);
+        assertThrows(ElementActionException.class, perform::startScenario);
 
-        assertEquals("no elements", e.getMessage());
         assertEquals(1, session.closed);
     }
 
     @Test
     void failingCloseDoesNotHideTheScenarioOutcome() {
         CountingSession session = new CountingSession(new IllegalStateException("close failed"));
-        ScenarioActionPerform perform = new ScenarioActionPerform(session, Map::of, scenario(), context());
+        ScenarioActionPerform perform = new ScenarioActionPerform(session, scenario(), context());
 
         assertDoesNotThrow(perform::startScenario);
 
@@ -97,8 +105,7 @@ class ScenarioCloseTest {
     @Test
     void failingCloseDoesNotReplaceTheScenarioException() {
         CountingSession session = new CountingSession(new IllegalStateException("close failed"));
-        Adapter adapter = () -> Map.of("st", List.of());
-        ScenarioActionPerform perform = new ScenarioActionPerform(session, adapter, scenario("st"), context());
+        ScenarioActionPerform perform = new ScenarioActionPerform(session, scenario(emptyStep()), context());
 
         assertThrows(StepActionException.class, perform::startScenario);
 

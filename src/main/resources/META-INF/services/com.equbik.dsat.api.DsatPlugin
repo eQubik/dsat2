@@ -1,0 +1,3 @@
+com.equbik.framework.plugins.SeleniumPlugin
+com.equbik.framework.plugins.RestAssuredPlugin
+com.equbik.framework.plugins.SqlitePlugin

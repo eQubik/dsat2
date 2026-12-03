@@ -2,6 +2,7 @@ package com.equbik.framework.perform;
 
 import com.equbik.dsat.api.ExecutorSession;
 import com.equbik.dsat.api.ScenarioContext;
+import com.equbik.framework.actions.ActionRegistry;
 import com.equbik.framework.models.element_model.Element;
 import com.equbik.framework.models.output_models.ActionResult;
 import com.equbik.framework.models.output_models.StepResult;
@@ -32,15 +33,22 @@ public class StepActionPerform {
     private final List<Element> elements;
     private final Map<String, String> variables;
     private final ScenarioContext scenario;
+    private final ActionRegistry registry;
     private final StepResult stepResult = new StepResult();
 
     public StepActionPerform(ExecutorSession execution, List<Element> elements, Map<String, String> variables,
                              String stepName, ScenarioContext scenario) {
+        this(execution, elements, variables, stepName, scenario, ActionRegistry.builtIn());
+    }
+
+    public StepActionPerform(ExecutorSession execution, List<Element> elements, Map<String, String> variables,
+                             String stepName, ScenarioContext scenario, ActionRegistry registry) {
         this.execution = execution;
         this.elements = elements;
         this.variables = variables;
         this.stepName = stepName;
         this.scenario = scenario;
+        this.registry = registry;
         logger.info(stepName + " step is being performed " + this);
     }
 
@@ -63,7 +71,7 @@ public class StepActionPerform {
         logger.info("Previous step result is: " + previousStepResult);
         if(results.isEmpty()) {
             try {
-                ElementActionPerform elementAction = new ElementActionPerform(execution, elements.get(0), variables, previousStepResult, scenario);
+                ElementActionPerform elementAction = new ElementActionPerform(execution, elements.get(0), variables, previousStepResult, scenario, registry);
                 results.add(elementAction.getAction());
             } catch (IndexOutOfBoundsException e) {
                 logger.warning("There is no available elements provided. Execution is being Skipped.");
@@ -71,7 +79,7 @@ public class StepActionPerform {
             }
         }
         for (int i = 1; i < elements.size(); i++) {
-            ElementActionPerform elementAction = new ElementActionPerform(execution, elements.get(i), variables, results.get(results.size() - 1).getStatus(), scenario);
+            ElementActionPerform elementAction = new ElementActionPerform(execution, elements.get(i), variables, results.get(results.size() - 1).getStatus(), scenario, registry);
             results.add(elementAction.getAction());
         }
     }
