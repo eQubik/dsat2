@@ -1,6 +1,6 @@
 package com.equbik.framework.adapters.sql;
 
-import com.equbik.framework.adapters.AdapterConfig;
+import com.equbik.dsat.api.ElementSource;
 import com.equbik.framework.adapters.exceptions.AdapterException;
 import com.equbik.framework.models.element_model.Element;
 import com.equbik.framework.services.dictionaries.Fields;
@@ -16,23 +16,23 @@ import java.util.logging.Logger;
  * https://www.linkedin.com/in/emilvas/
  **/
 
-public class MapSQLiteElements implements AdapterConfig {
+public class SqliteElementSource implements ElementSource {
 
     /*
-     * MapSQLiteElements class is used for mapping SQLite model to Elements list
+     * SqliteElementSource class reads the Elements' list from a SQLite table
      */
 
-    private static final Logger logger = Logger.getLogger(MapSQLiteElements.class.getName());
+    private static final Logger logger = Logger.getLogger(SqliteElementSource.class.getName());
     private final String jdbcURL;
     private final String tableName;
 
-    public MapSQLiteElements(String dbPath, String tableName){
-        this.jdbcURL = dbPath;
+    public SqliteElementSource(String jdbcURL, String tableName){
+        this.jdbcURL = jdbcURL;
         this.tableName = tableName;
     }
 
     @Override
-    public List<Element> elementsList(){
+    public List<Element> load(){
         try (Connection connection = DriverManager.getConnection(jdbcURL);
              PreparedStatement preparedStatement = connection.prepareStatement("SELECT * FROM " + tableName);
              ResultSet resultSet = preparedStatement.executeQuery()) {

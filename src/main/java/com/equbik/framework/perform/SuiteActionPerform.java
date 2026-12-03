@@ -1,7 +1,5 @@
 package com.equbik.framework.perform;
 
-import com.equbik.framework.adapters.AdapterConfig;
-import com.equbik.framework.adapters.AdapterConfigProvider;
 import com.equbik.framework.models.input_models.Environment;
 import com.equbik.framework.models.input_models.Scenario;
 import com.equbik.framework.perform.exceptions.ScenarioActionException;
@@ -25,7 +23,6 @@ public class SuiteActionPerform {
 
     private final Environment environment;
     private final LinkedList<Scenario> scenarios;
-    private final AdapterConfig adapterConfig;
 
     public SuiteActionPerform(String environmentPath, String... scenarios) {
         this.scenarios = scenarios(scenarios);
@@ -33,8 +30,6 @@ public class SuiteActionPerform {
         for (Scenario scenario : this.scenarios) {
             validateExecutor(scenario, environment);
         }
-        AdapterConfigProvider adapterConfigProvider = new AdapterConfigProvider(environment);
-        this.adapterConfig = adapterConfigProvider.getAdapterConfig();
     }
 
     public Environment getEnvironment() {
@@ -43,10 +38,6 @@ public class SuiteActionPerform {
 
     public LinkedList<Scenario> getScenarios() {
         return scenarios;
-    }
-
-    public AdapterConfig getAdapterConfig() {
-        return adapterConfig;
     }
 
     private LinkedList<Scenario> scenarios(String... scenariosPath) {

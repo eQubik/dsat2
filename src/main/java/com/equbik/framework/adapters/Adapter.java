@@ -14,8 +14,8 @@ import java.util.Map;
 public interface Adapter {
 
     /*
-     * Adapter interface should be implemented by those classes that are being used as an Adapter
-     * of your Data Structure used to store the elements
+     * Adapter interface is the elements of one scenario grouped by step name. ElementIndex provides it for every
+     * scenario from the rows an element source has read
      */
 
     Map<String, List<Element>> stepElements();

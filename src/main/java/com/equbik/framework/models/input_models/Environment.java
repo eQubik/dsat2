@@ -1,7 +1,6 @@
 package com.equbik.framework.models.input_models;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.*;
 
@@ -27,16 +26,22 @@ public class Environment {
     private Map<String, Executor> executor;
     private Adapter adapter;
 
+    /*
+     * Adapter keeps the element source section as it is written: the value of its "adapter" key (the source type)
+     * and the raw JSON node. The element source plug-in of that type binds the node to its own config class
+     */
     @Getter
-    @Setter
-    @AllArgsConstructor
-    @NoArgsConstructor
-    @Data
+    @EqualsAndHashCode
+    @ToString
     public static class Adapter{
-        private String adapter;
-        @JsonProperty("adapter_path")
-        private String adapterPath;
-        private String table;
+        private final String type;
+        private final JsonNode raw;
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        public Adapter(JsonNode raw){
+            this.raw = raw;
+            this.type = raw.hasNonNull("adapter") ? raw.get("adapter").asText() : null;
+        }
     }
 
     /*

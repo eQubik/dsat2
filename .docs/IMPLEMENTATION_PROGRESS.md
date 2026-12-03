@@ -1,6 +1,6 @@
-# DSAT – Implementation progress (steps 0–4 of the modular architecture)
+# DSAT – Implementation progress (steps 0–5 of the modular architecture)
 
-Status date: December 2, 2026. Spec: `MODULAR_ARCHITECTURE_PROPOSAL.md` (section 8 decisions win
+Status date: December 4, 2026. Spec: `MODULAR_ARCHITECTURE_PROPOSAL.md` (section 8 decisions win
 over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OVERVIEW.md`.
 
 ## 1. Done
@@ -11,22 +11,50 @@ over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OV
 | 1 `api` package | `b4891be` | `com.equbik.dsat.api`: `Action`, `@DsatAction`, `ActionContext`, `ActionResult` (`success()`, `failed(msg)`, `of(...)`), `SimpleActionResult`, `Attachment`, `ExecutionInfo`, `ScenarioContext`, `SuiteContext`, `ExecutorSession`, `ExecutorPlugin`, `ExecutorConfig`, `ActionProvider`, `DsatPlugin`, `PluginRegistry`; `Element.attributes` + `attribute(name)` |
 | 2 Action registry | `4a0a8b5` | `framework/actions/ActionRegistry` (lookup by executor + name only); `framework/behavior/LegacyBridge`; providers `behavior/selenium/SeleniumActions` (19 actions, executor `selenium`) and `behavior/restassured/RestActions` (5 actions, executor `restassured`); `ElementActionPerform` has no `Class.forName`/`instanceof`; `StaticVariables.action` deleted; `Element.actionType` is a raw `String`; sample data uses names; duplicate (executor, name) throws `IllegalStateException`; unknown name gives the 9.5f message |
 | 3 Executor SPI | `c4c2fcb` | `framework/executors/Selenium` and `RestAssured` are `ExecutorPlugin`s (types `selenium`, `restassured`); `ExecutorRegistry` (`builtIn()`, `register`, `open(environment, name, context)`) looks up by env key only, then by the entry's `type`; `EnvironmentExecutorConfig` implements `ExecutorConfig` (`as()` binds the raw node); `Environment.Executor` = `type` + raw `JsonNode`; typed configs `SeleniumLocalConfig`/`SeleniumRemoteConfig`/`RestAssuredConfig` live in `framework/environments` and are bound strictly (unknown properties fail); `ScenarioActionPerform(session, adapter, scenario)` closes the session in `finally` (`postJobs` gone; a failing `close()` is logged and does not hide the scenario outcome); `DSAT` opens a session per scenario via the registry; `Executor`, `ExecutorProvider`, `ExecutionProvider`, `Executions`, `StaticVariables.executors()` deleted |
-| 4 Context + generic substitution | see section 1a | `framework/context`: `DefaultScenarioContext`/`DefaultSuiteContext` (ConcurrentHashMap, typed `get`, `put(k, null)` removes), `ElementData` (keys `element.<id>.id` / `element.<id>.value`), `Substitution` (works on `Element.copy()`); `StaticVariables` deleted; REST url/token logic in `RestActions.prepare`; `DSAT.performSuite` creates a suite context per run and a scenario context per scenario |
+| 4 Context + generic substitution | `7461954` (details: section 1a) | `framework/context`: `DefaultScenarioContext`/`DefaultSuiteContext` (ConcurrentHashMap, typed `get`, `put(k, null)` removes), `ElementData` (keys `element.<id>.id` / `element.<id>.value`), `Substitution` (works on `Element.copy()`); `StaticVariables` deleted; REST url/token logic in `RestActions.prepare`; `DSAT.performSuite` creates a suite context per run and a scenario context per scenario |
+| 5 Element source SPI | step 5 commit in `git log` (details: section 1b) | `api`: `ElementSourcePlugin`, `ElementSource`, `SourceConfig`, `PluginRegistry.elementSource(...)`; core `framework/adapters`: `ElementSourceRegistry` (`builtIn()`, `register`, `open(environment)`), `EnvironmentSourceConfig`, `ElementIndex` (the single indexer, fails on unmatched names); `csv/CsvElementSource(+Plugin, Config)` with the optional trailing `attributes` column; `sql/SqliteElementSource(+Plugin, Config)`; `Environment.Adapter` = `type` + raw node; `AdapterConfig`, `AdapterConfigProvider`, `AdapterProvider`, `AdapterMethods`, `ElementsPerStep`, `AdapterCSV/SQL`, `CSV/SQLElementsPerStep`, `Map*Elements`, `Adapters` enum deleted |
 
-`mvn test`: 104 tests, all green. Maven is not on PATH here:
+`mvn test`: 123 tests, all green. Maven is not on PATH here:
 `C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd` (3.8.1).
 JDK 17; the pom targets 17 although the docs say Java 21.
 
-## 2. Remaining (steps 5–9 of section 6, not started)
+## 2. Remaining (steps 6–9 of section 6, not started)
 
-5 Element source SPI · 6 Canonical input +
+6 Canonical input +
 scenario source SPI + `Dsat` builder · 7 Reporter SPI · 8 Maven split + standard bundle ·
 9 External `plugins/` directory. Details and "done when" criteria: section 6 of the proposal.
 
-State handed to step 5: `ScenarioContext` is real and flows `DSAT` -> `ExecutorRegistry.open` and
+State handed to step 6: `DSAT` loads the elements once (`ElementSourceRegistry.open(environment)` ->
+`load()` -> `ElementIndex`) and gets each scenario's `Adapter` (step name -> elements) from
+`ElementIndex.forScenario(scenario)`, which fails with an `AdapterException` for every unmatched element name.
+`Adapter` is now only that per-scenario result holder; `ScenarioActionPerform` still takes it. Step 6 should
+replace it with the canonical model (inline elements, scenario-local dictionary 8.4) and make the `adapter`
+section optional. `ElementSourceRegistry.builtIn()` lists CSV and SQLite in-module (like `ExecutorRegistry`);
+the `PluginRegistry` has `executor`, `elementSource` and `actions` only.
+`ScenarioContext` is real and flows `DSAT` -> `ExecutorRegistry.open` and
 `ScenarioActionPerform` -> `StepActionPerform` -> `ElementActionPerform` -> `LegacyActionContext.scenario()`.
 `LegacyActionContext.service()` still returns `Optional.empty()` (no services until a later step).
 Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenario channel (section 1a).
+
+## 1b. Step 5 details (commit: see `git log`)
+
+- The `adapter` section of env.json keeps its format (`"adapter": "<type>"`, `adapter_path`, `table`); the
+  source type is the value of the `adapter` key, matched ignoring case (before: exactly `csv` / `db`).
+  Typed configs `CsvSourceConfig` (`adapter_path`) and `SqliteSourceConfig` (`adapter_path`, `table`, default
+  `auto_elements`) are bound strictly (unknown properties fail with `AdapterConfigException`).
+- CSV: positional columns as before; the optional 10th column `attributes` is `key=value;key2=value2`
+  (key trimmed, value kept as written and may contain `=`, but not `;`; empty pairs ignored; a pair without a
+  key or a repeated key fails with the element id and file). Rows without the column have no attributes.
+- SQLite does not read attributes (the doc only specifies the CSV column).
+- `ElementIndex`: key (scenario, step, name), the first row wins (as before); a name with no element, or a
+  step without an `elements` list, fails at DSAT construction, before any executor opens; all problems are
+  reported in one message with scenario, step and the names defined for that step (B4 fixed; before they were
+  silently dropped). Rows with a null scenario/step are just never matched.
+- The source is read once per run (before: once per scenario) and closed right after `load()`.
+- `ElementSource.close()` is a default no-op without a checked exception (the doc sketch only said
+  `extends AutoCloseable`).
+- Tests: `ElementLoadingTest` (CSV + attributes), new `ElementIndexTest`, `ElementSourceRegistryTest`
+  (csv/db/unknown/custom type, SQLite through a temp database), `ApiContractTest` additions.
 
 ## 1a. Step 4 details (commit: see `git log`)
 
@@ -73,8 +101,8 @@ Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenari
 
 ### 3.1 Design decisions taken in steps 0–3 (check against the doc)
 
-- `PluginRegistry` is partial (agreed with the user): only `executor()` and `actions()`; no
-  `elementSource`/`scenarioSource`/`reporter` yet.
+- `PluginRegistry` is partial (agreed with the user): `executor()`, `actions()` and, since step 5,
+  `elementSource()`; no `scenarioSource`/`reporter` yet (steps 6-7).
 - The api reuses `Element` and `Status` from the `framework` packages (they move in step 8).
 - `ActionResult.of(...)` is an additive helper required by the legacy bridge.
 - Superseded in step 4: `LegacyActionContext.scenario()` now returns the real context, and substitution is
@@ -135,15 +163,15 @@ Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenari
 
 ```
 Context: Java / Maven test automation framework (DSAT) in C:\Users\Emil\IdeaProjects\DSAT2.
-The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-4 are done and
-committed: 9f4abf1, b4891be, 4a0a8b5, c4c2fcb, and the step 4 commit in `git log`), then
+The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-5 are done and
+committed: 9f4abf1, b4891be, 4a0a8b5, c4c2fcb, 7461954, and the step 5 commit in `git log`), then
 .docs\MODULAR_ARCHITECTURE_PROPOSAL.md: section 8 (decisions, final; they win over code sketches),
-then section 4.4 (element sources), section 6 (step 5) and the sections it refers to, and .docs\PROJECT_OVERVIEW.md for current-code facts.
+then section 5 (canonical input), section 3.4 (builder), section 6 (step 6) and the sections it refers to, and .docs\PROJECT_OVERVIEW.md for current-code facts.
 
-Task: implement step 5 of section 6 only (Element source SPI), exactly as the proposal describes it.
+Task: implement step 6 of section 6 only (Canonical input + scenario source SPI + Dsat builder), exactly as the proposal describes it.
 Check section 6 of the proposal for the "done when" criteria and the exact scope before starting.
 
-Rules: do not start step 6. Keep it compiling and behaviour-preserving; run mvn test (Maven is at
+Rules: do not start step 7. Keep it compiling and behaviour-preserving; run mvn test (Maven is at
 C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd, not on PATH).
 One commit with the trailer "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>",
 using a pathspec commit so the user's staged deletion of experiments/Main.java stays out. Use the

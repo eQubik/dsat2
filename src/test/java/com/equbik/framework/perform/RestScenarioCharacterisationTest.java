@@ -1,8 +1,8 @@
 package com.equbik.framework.perform;
 
 import com.equbik.ExampleFiles;
-import com.equbik.framework.adapters.csv.AdapterCSV;
-import com.equbik.framework.adapters.csv.MapCSVElements;
+import com.equbik.framework.adapters.ElementIndex;
+import com.equbik.framework.adapters.csv.CsvElementSource;
 import com.equbik.framework.context.DefaultScenarioContext;
 import com.equbik.framework.context.DefaultSuiteContext;
 import com.equbik.framework.executors.ExecutorRegistry;
@@ -67,8 +67,8 @@ class RestScenarioCharacterisationTest {
                 .put("base_url", "http://127.0.0.1:" + server.getAddress().getPort());
         Scenario scenario = JSONParser.parseScenario(ExampleFiles.read("scenario_api.json"));
         Step step = scenario.getSteps().get(0);
-        List<Element> elements = new AdapterCSV(scenario, new MapCSVElements(ExampleFiles.path("elements.csv").toString()))
-                .getStepElements().get(step.getStepName());
+        List<Element> elements = new ElementIndex(new CsvElementSource(ExampleFiles.path("elements.csv").toString()).load())
+                .forScenario(scenario).stepElements().get(step.getStepName());
 
         DefaultScenarioContext context = new DefaultScenarioContext(new DefaultSuiteContext());
         StepActionPerform perform = new StepActionPerform(

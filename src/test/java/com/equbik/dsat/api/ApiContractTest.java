@@ -80,6 +80,58 @@ class ApiContractTest {
     }
 
     @Test
+    void aPluginCanRegisterAnElementSource() {
+        List<String> registered = new java.util.ArrayList<>();
+        PluginRegistry registry = new PluginRegistry() {
+            @Override
+            public void executor(ExecutorPlugin executor) {
+            }
+
+            @Override
+            public void elementSource(ElementSourcePlugin source) {
+                registered.add(source.type());
+            }
+
+            @Override
+            public void actions(ActionProvider provider) {
+            }
+        };
+        DsatPlugin plugin = new DsatPlugin() {
+            @Override
+            public String id() {
+                return "demo";
+            }
+
+            @Override
+            public void register(PluginRegistry r) {
+                r.elementSource(new ElementSourcePlugin() {
+                    @Override
+                    public String type() {
+                        return "demo-source";
+                    }
+
+                    @Override
+                    public ElementSource open(SourceConfig config) {
+                        return List::of;
+                    }
+                });
+            }
+        };
+
+        plugin.register(registry);
+
+        assertEquals(List.of("demo-source"), registered);
+    }
+
+    @Test
+    void elementSourceCloseDefaultsToNoOp() {
+        ElementSource source = List::of;
+
+        assertDoesNotThrow(source::close);
+        assertTrue(source.load().isEmpty());
+    }
+
+    @Test
     void sessionSnapshotDefaultsToEmpty() {
         ExecutorSession session = new ExecutorSession() {
             @Override

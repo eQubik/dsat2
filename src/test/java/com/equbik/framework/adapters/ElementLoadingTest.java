@@ -1,13 +1,9 @@
 package com.equbik.framework.adapters;
 
 import com.equbik.ExampleFiles;
-import com.equbik.framework.adapters.csv.AdapterCSV;
-import com.equbik.framework.adapters.csv.MapCSVElements;
+import com.equbik.framework.adapters.csv.CsvElementSource;
 import com.equbik.framework.adapters.exceptions.AdapterException;
 import com.equbik.framework.models.element_model.Element;
-import com.equbik.framework.models.input_models.Scenario;
-import com.equbik.framework.models.input_models.Step;
-import com.equbik.framework.services.JSONParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,7 +16,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Characterisation of the current CSV loading and element-per-step filtering.
+ * Characterisation of the CSV element source, plus its optional trailing "attributes" column.
  **/
 class ElementLoadingTest {
 
@@ -32,16 +28,16 @@ class ElementLoadingTest {
     private List<Element> load(String csvBody) throws IOException {
         Path file = tmp.resolve("elements.csv");
         Files.writeString(file, HEADER + csvBody);
-        return new MapCSVElements(file.toString()).elementsList();
+        return new CsvElementSource(file.toString()).load();
     }
 
-    private static Element element(String scenario, String step, String name) {
-        return new Element(1, scenario, step, name,         "m", "ClickElement", "", "", "");
+    private static List<Element> loadExample() {
+        return new CsvElementSource(ExampleFiles.path("elements.csv").toString()).load();
     }
 
     @Test
     void csvLoadingMapsEveryPositionalColumn() {
-        List<Element> elements = new MapCSVElements(ExampleFiles.path("elements.csv").toString()).elementsList();
+        List<Element> elements = loadExample();
 
         assertEquals(11, elements.size());
         Element typeQuery = elements.get(1);
@@ -56,9 +52,8 @@ class ElementLoadingTest {
 
     @Test
     void csvLoadingKeepsQuotedJsonBodyInCode() {
-        List<Element> elements = new MapCSVElements(ExampleFiles.path("elements.csv").toString()).elementsList();
+        Element create = loadExample().get(6);
 
-        Element create = elements.get(6);
         assertEquals("create_user", create.getName());
         assertEquals("{\"username\": \"$USERNAME\"}", create.getCode());
         assertEquals("POSTRequest", create.getActionType());
@@ -73,7 +68,7 @@ class ElementLoadingTest {
 
     @Test
     void emptyFieldsAreEmptyStringsNotNull() {
-        List<Element> elements = new MapCSVElements(ExampleFiles.path("elements.csv").toString()).elementsList();
+        List<Element> elements = loadExample();
 
         Element first = elements.get(0);
         assertEquals("", first.getCode());
@@ -103,82 +98,53 @@ class ElementLoadingTest {
 
     @Test
     void missingFileIsAnAdapterException() {
-        MapCSVElements missing = new MapCSVElements(tmp.resolve("nope.csv").toString());
+        CsvElementSource missing = new CsvElementSource(tmp.resolve("nope.csv").toString());
 
-        assertThrows(AdapterException.class, missing::elementsList);
+        assertThrows(AdapterException.class, missing::load);
     }
 
     @Test
-    void stepElementsFollowTheOrderOfTheStepList() {
-        ElementsPerStep filter = new ElementsPerStep(List.of(
-                element("s", "st", "a"), element("s", "st", "b"), element("s", "st", "c")));
-
-        List<Element> result = filter.getStepElements("s", new Step("st", List.of("c", "a", "b"), Map.of()));
-
-        assertEquals(List.of("c", "a", "b"), names(result));
+    void rowsWithoutTheAttributesColumnHaveNoAttributes() {
+        assertTrue(loadExample().stream().allMatch(e -> e.getAttributes().isEmpty()));
     }
 
     @Test
-    void unmatchedNamesAreSilentlyDropped() {
-        ElementsPerStep filter = new ElementsPerStep(List.of(element("s", "st", "a")));
+    void attributesColumnIsReadAsKeyValuePairsInOrder() throws IOException {
+        List<Element> elements = load("1,s,st,a,m,ClickElement,,,,expected=200;ignoreCase=true\n");
 
-        List<Element> result = filter.getStepElements("s", new Step("st", List.of("a", "typo", "a"), Map.of()));
-
-        assertEquals(List.of("a", "a"), names(result));
+        Map<String, String> attributes = elements.get(0).getAttributes();
+        assertEquals(List.of("expected", "ignoreCase"), List.copyOf(attributes.keySet()));
+        assertEquals("200", elements.get(0).attribute("expected").orElseThrow());
+        assertEquals("true", elements.get(0).attribute("ignoreCase").orElseThrow());
     }
 
     @Test
-    void firstMatchWinsAndTheSameElementCanRepeat() {
-        Element first = new Element(1, "s", "st", "a",         "first", "ClickElement", "", "", "");
-                Element second = new Element(2, "s", "st", "a", "second", "ClickElement", "", "", "");
-        ElementsPerStep filter = new ElementsPerStep(List.of(first, second));
+    void attributesColumnIsOptionalPerRow() throws IOException {
+        List<Element> elements = load("1,s,st,a,m,ClickElement,,,,k=v\n2,s,st,b,m,ClickElement,,,\n3,s,st,c,m,ClickElement,,,,\n");
 
-        List<Element> result = filter.getStepElements("s", new Step("st", List.of("a", "a"), Map.of()));
-
-        assertEquals(2, result.size());
-        assertSame(first, result.get(0));
-        assertSame(first, result.get(1));
+        assertEquals(Map.of("k", "v"), elements.get(0).getAttributes());
+        assertTrue(elements.get(1).getAttributes().isEmpty());
+        assertTrue(elements.get(2).getAttributes().isEmpty());
     }
 
     @Test
-    void otherScenariosAndStepsAreIgnored() {
-        ElementsPerStep filter = new ElementsPerStep(List.of(
-                element("other", "st", "a"), element("s", "other", "a"), element("s", "st", "a")));
+    void attributeValueKeepsEqualsSignsAndSpacesAndTheKeyIsTrimmed() throws IOException {
+        List<Element> elements = load("1,s,st,a,m,ClickElement,,,,\" key = a=b c ;;other=\"\n");
 
-        List<Element> result = filter.getStepElements("s", new Step("st", List.of("a"), Map.of()));
-
-        assertEquals(1, result.size());
-        assertEquals("s", result.get(0).getScenario());
-        assertEquals("st", result.get(0).getStep());
+        assertEquals(" a=b c ", elements.get(0).getAttributes().get("key"));
+        assertEquals("", elements.get(0).getAttributes().get("other"));
+        assertEquals(2, elements.get(0).getAttributes().size());
     }
 
     @Test
-    void csvAdapterGroupsExampleUiScenarioByStep() {
-        Scenario scenario = JSONParser.parseScenario(ExampleFiles.read("scenario_ui.json"));
-        MapCSVElements config = new MapCSVElements(ExampleFiles.path("elements.csv").toString());
+    void attributesWithoutAKeyOrADuplicateKeyFailNamingTheElement() throws IOException {
+        AdapterException noEquals = assertThrows(AdapterException.class, () -> load("7,s,st,a,m,ClickElement,,,,justtext\n"));
+        AdapterException noKey = assertThrows(AdapterException.class, () -> load("8,s,st,a,m,ClickElement,,,,=v\n"));
+        AdapterException twice = assertThrows(AdapterException.class, () -> load("9,s,st,a,m,ClickElement,,,,k=1;k=2\n"));
 
-        Map<String, List<Element>> byStep = new AdapterCSV(scenario, config).getStepElements();
-
-        assertEquals(List.of("search", "results"), List.copyOf(byStep.keySet()));
-        assertEquals(List.of("open_search", "type_query", "pause"), names(byStep.get("search")));
-        assertEquals(List.of("result_link", "read_title"), names(byStep.get("results")));
-    }
-
-    @Test
-    void csvAdapterIsolatesStepsOfTheExampleApiScenario() {
-        Scenario scenario = JSONParser.parseScenario(ExampleFiles.read("scenario_api.json"));
-        MapCSVElements config = new MapCSVElements(ExampleFiles.path("elements.csv").toString());
-
-        Map<String, List<Element>> byStep = new AdapterCSV(scenario, config).getStepElements();
-
-        List<Element> users = byStep.get("users");
-        assertEquals(List.of("list_users", "create_user", "get_created", "update_user", "delete_created", "list_users"), names(users));
-        // list_users exists in step "admin" too (id 20); the "users" step must not pick it up
-        assertEquals(10, users.get(5).getId());
-    }
-
-    private static List<String> names(List<Element> elements) {
-        return elements.stream().map(Element::getName).toList();
+        assertTrue(noEquals.getMessage().contains("element id 7") && noEquals.getMessage().contains("justtext"));
+        assertTrue(noKey.getMessage().contains("element id 8"));
+        assertTrue(twice.getMessage().contains("element id 9") && twice.getMessage().contains("'k'"));
     }
 
 }

@@ -1,11 +1,12 @@
 package com.equbik;
 
+import com.equbik.dsat.api.ElementSource;
 import com.equbik.dsat.api.ExecutorSession;
 import com.equbik.dsat.api.ScenarioContext;
 import com.equbik.dsat.api.SuiteContext;
 import com.equbik.framework.adapters.Adapter;
-import com.equbik.framework.adapters.AdapterConfig;
-import com.equbik.framework.adapters.AdapterProvider;
+import com.equbik.framework.adapters.ElementIndex;
+import com.equbik.framework.adapters.ElementSourceRegistry;
 import com.equbik.framework.context.DefaultScenarioContext;
 import com.equbik.framework.context.DefaultSuiteContext;
 import com.equbik.framework.executors.ExecutorRegistry;
@@ -62,6 +63,7 @@ public class DSAT {
     private static final Logger logger = Logger.getLogger(DSAT.class.getName());
     private final Environment environment;
     private final ExecutorRegistry executorRegistry = ExecutorRegistry.builtIn();
+    private final ElementSourceRegistry sourceRegistry = ElementSourceRegistry.builtIn();
     private final Map<Scenario, Adapter> scenariosElements;
     private final SuiteResult suiteResult = new SuiteResult();
 
@@ -69,8 +71,7 @@ public class DSAT {
         SuiteActionPerform suiteActions = new SuiteActionPerform(environmentPath, scenarios);
         this.environment = suiteActions.getEnvironment();
         LinkedList<Scenario> scenariosList = suiteActions.getScenarios();
-        AdapterConfig adapterConfig = suiteActions.getAdapterConfig();
-        this.scenariosElements = scenariosElements(scenariosList, adapterConfig);
+        this.scenariosElements = scenariosElements(scenariosList, loadElements());
     }
 
     public SuiteResult getSuiteResult() {
@@ -94,11 +95,16 @@ public class DSAT {
         this.suiteResult.setScenarioResultsList(scenarioResultsList);
     }
 
-    private Map<Scenario, Adapter> scenariosElements(LinkedList<Scenario> scenariosList, AdapterConfig adapterConfig){
+    private ElementIndex loadElements() {
+        try (ElementSource source = sourceRegistry.open(environment)) {
+            return new ElementIndex(source.load());
+        }
+    }
+
+    private Map<Scenario, Adapter> scenariosElements(LinkedList<Scenario> scenariosList, ElementIndex index){
         Map<Scenario, Adapter> scenariosElements = new LinkedHashMap<>();
         for(Scenario scenario : scenariosList){
-            AdapterProvider adapterProvider = new AdapterProvider(adapterConfig, scenario);
-            scenariosElements.put(scenario, adapterProvider.getAdapter());
+            scenariosElements.put(scenario, index.forScenario(scenario));
         }
         return scenariosElements;
     }
