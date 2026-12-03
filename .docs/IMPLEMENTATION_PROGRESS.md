@@ -12,11 +12,11 @@ over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OV
 | 2 Action registry | `4a0a8b5` | `framework/actions/ActionRegistry` (lookup by executor + name only); `framework/behavior/LegacyBridge`; providers `behavior/selenium/SeleniumActions` (19 actions, executor `selenium`) and `behavior/restassured/RestActions` (5 actions, executor `restassured`); `ElementActionPerform` has no `Class.forName`/`instanceof`; `StaticVariables.action` deleted; `Element.actionType` is a raw `String`; sample data uses names; duplicate (executor, name) throws `IllegalStateException`; unknown name gives the 9.5f message |
 | 3 Executor SPI | `c4c2fcb` | `framework/executors/Selenium` and `RestAssured` are `ExecutorPlugin`s (types `selenium`, `restassured`); `ExecutorRegistry` (`builtIn()`, `register`, `open(environment, name, context)`) looks up by env key only, then by the entry's `type`; `EnvironmentExecutorConfig` implements `ExecutorConfig` (`as()` binds the raw node); `Environment.Executor` = `type` + raw `JsonNode`; typed configs `SeleniumLocalConfig`/`SeleniumRemoteConfig`/`RestAssuredConfig` live in `framework/environments` and are bound strictly (unknown properties fail); `ScenarioActionPerform(session, adapter, scenario)` closes the session in `finally` (`postJobs` gone; a failing `close()` is logged and does not hide the scenario outcome); `DSAT` opens a session per scenario via the registry; `Executor`, `ExecutorProvider`, `ExecutionProvider`, `Executions`, `StaticVariables.executors()` deleted |
 | 4 Context + generic substitution | `7461954` (details: section 1a) | `framework/context`: `DefaultScenarioContext`/`DefaultSuiteContext` (ConcurrentHashMap, typed `get`, `put(k, null)` removes), `ElementData` (keys `element.<id>.id` / `element.<id>.value`), `Substitution` (works on `Element.copy()`); `StaticVariables` deleted; REST url/token logic in `RestActions.prepare`; `DSAT.performSuite` creates a suite context per run and a scenario context per scenario |
-| 5 Element source SPI | step 5 commit in `git log` (details: section 1b) | `api`: `ElementSourcePlugin`, `ElementSource`, `SourceConfig`, `PluginRegistry.elementSource(...)`; core `framework/adapters`: `ElementSourceRegistry` (`builtIn()`, `register`, `open(environment)`), `EnvironmentSourceConfig`, `ElementIndex` (the single indexer, fails on unmatched names); `csv/CsvElementSource(+Plugin, Config)` with the optional trailing `attributes` column; `sql/SqliteElementSource(+Plugin, Config)`; `Environment.Adapter` = `type` + raw node; `AdapterConfig`, `AdapterConfigProvider`, `AdapterProvider`, `AdapterMethods`, `ElementsPerStep`, `AdapterCSV/SQL`, `CSV/SQLElementsPerStep`, `Map*Elements`, `Adapters` enum deleted |
+| 5 Element source SPI | `eae8cfb` (details: section 1b) | `api`: `ElementSourcePlugin`, `ElementSource`, `SourceConfig`, `PluginRegistry.elementSource(...)`; core `framework/adapters`: `ElementSourceRegistry` (`builtIn()`, `register`, `open(environment)`), `EnvironmentSourceConfig`, `ElementIndex` (the single indexer, fails on unmatched names); `csv/CsvElementSource(+Plugin, Config)` with the optional trailing `attributes` column; `sql/SqliteElementSource(+Plugin, Config)`; `Environment.Adapter` = `type` + raw node; `AdapterConfig`, `AdapterConfigProvider`, `AdapterProvider`, `AdapterMethods`, `ElementsPerStep`, `AdapterCSV/SQL`, `CSV/SQLElementsPerStep`, `Map*Elements`, `Adapters` enum deleted |
 
-| 6 Canonical input + scenario source SPI + `Dsat` builder | step 6 commit in `git log` (details: section 1c) | `api`: `ScenarioDefinition`, `StepDefinition`, `StepItem` (`ElementRef`, `InlineElement`), `ExecutorRef`, `SuiteDefinition`, `SourceInfo`, `InputRef`, `ScenarioSourcePlugin`, `PluginRegistry.scenarioSource(...)`; `framework/input`: `ScenarioSourceRegistry`, `json/JsonScenarioSourcePlugin`; `framework/pipeline`: `ScenarioPlanner` (resolve + bind + validate), `ExecutableScenario`, `ExecutableStep`; `framework/plugins`: `SeleniumPlugin`, `RestAssuredPlugin`, `SqlitePlugin`, `CorePluginRegistry` + `META-INF/services/com.equbik.dsat.api.DsatPlugin`; `com.equbik.dsat`: `Dsat` (builder), `RunResult`, `DsatException`, `ValidationException`; `Launcher` is a thin main; `DSAT`, `SuiteActionPerform`, `Scenario`, `Step`, `Adapter` deleted |
+| 6 Canonical input + scenario source SPI + `Dsat` builder | `a922945` (details: section 1c) | `api`: `ScenarioDefinition`, `StepDefinition`, `StepItem` (`ElementRef`, `InlineElement`), `ExecutorRef`, `SuiteDefinition`, `SourceInfo`, `InputRef`, `ScenarioSourcePlugin`, `PluginRegistry.scenarioSource(...)`; `framework/input`: `ScenarioSourceRegistry`, `json/JsonScenarioSourcePlugin`; `framework/pipeline`: `ScenarioPlanner` (resolve + bind + validate), `ExecutableScenario`, `ExecutableStep`; `framework/plugins`: `SeleniumPlugin`, `RestAssuredPlugin`, `SqlitePlugin`, `CorePluginRegistry` + `META-INF/services/com.equbik.dsat.api.DsatPlugin`; `com.equbik.dsat`: `Dsat` (builder), `RunResult`, `DsatException`, `ValidationException`; `Launcher` is a thin main; `DSAT`, `SuiteActionPerform`, `Scenario`, `Step`, `Adapter` deleted |
 
-| 7 Reporter SPI | step 7 commit in `git log` (details: section 1d) | `api`: `ReporterPlugin`, `RunListener`, `ReportConfig`, `SuiteInfo`, `PluginRegistry.reporter`; `framework/reports`: `ReporterRegistry`, `EnvironmentReportConfig`, `CompositeRunListener`, built-in `json` reporter (`JsonReporterPlugin`/`JsonRunListener`); `Environment.reports` (absent = JSON as before); `Dsat.builder().listener(..)`; `StatusRollUp` on step/scenario/suite results (also in the JSON); `ScenarioFailure`: a throwing scenario becomes a Failed scenario, the report is written and the exit code is 1; `JSONParser.convertSuite` deleted |
+| 7 Reporter SPI | `cb34883` (details: section 1d) | `api`: `ReporterPlugin`, `RunListener`, `ReportConfig`, `SuiteInfo`, `PluginRegistry.reporter`; `framework/reports`: `ReporterRegistry`, `EnvironmentReportConfig`, `CompositeRunListener`, built-in `json` reporter (`JsonReporterPlugin`/`JsonRunListener`); `Environment.reports` (absent = JSON as before); `Dsat.builder().listener(..)`; `StatusRollUp` on step/scenario/suite results (also in the JSON); `ScenarioFailure`: a throwing scenario becomes a Failed scenario, the report is written and the exit code is 1; `JSONParser.convertSuite` deleted |
 
 `mvn test`: 185 tests, all green. Maven is not on PATH here:
 `C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd` (3.8.1).
@@ -35,6 +35,18 @@ State handed to step 8: `Dsat.builder()...build().run()` is the one entry point;
 `StepActionPerform` -> `ElementActionPerform` -> `LegacyActionContext.scenario()`.
 `LegacyActionContext.service()` still returns `Optional.empty()` (no services until a later step).
 Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenario channel (section 1a).
+
+Facts for the module split (step 8): the api still imports core packages: `Element`
+(`framework.models.element_model`; `ElementSource`, `ActionProvider`, `ActionContext`, `InlineElement`,
+`RunListener`), `Status` (`framework.services.dictionaries`; `ActionResult`, `SimpleActionResult`) and
+`ScenarioResult`/`SuiteResult` (`framework.models.output_models`; `RunListener`). They have to move into
+`dsat-api` (they are Lombok classes, so api needs Lombok or they are rewritten; `ScenarioResult`/`SuiteResult`/`StepResult`
+also carry Jackson annotations). The in-module plug-ins are `framework/plugins/{Selenium,RestAssured,Sqlite}Plugin`;
+the Selenium/REST code is spread over `framework/behavior`, `framework/executions`, `framework/executors`,
+`framework/environments` (typed configs) and `framework/adapters/sql`. `DsatPlugin` services are listed in
+`src/main/resources/META-INF/services/com.equbik.dsat.api.DsatPlugin` (no `Action` service file exists yet).
+The pom is one module (`dsat` 0.2.0, Java 17, assembly plug-in, `Launcher` is `com.equbik.Launcher`).
+`src/main/resources/scenarios` holds gitignored local data and `Scheme.png`; `com.equbik.experiments` stays put (8.6).
 
 ## 1d. Step 7 details (commit: see `git log`)
 
@@ -121,7 +133,8 @@ Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenari
 - `ElementIndex` is storage-only now (`find`, `definedNames`); unmatched names are reported by the planner.
 - `ExecutorRegistry.builtIn()`, `ElementSourceRegistry.builtIn()` and `ActionRegistry.builtIn()` remain for
   tests; SQLite is no longer in the core registry used by the builder (it comes with `SqlitePlugin`).
-- Not implemented (later steps): `pluginDir` (9), `listener`/reporters (7), `dependsOn`/`tags` handling.
+- Not implemented in step 6 (later steps): `pluginDir` (9), `dependsOn`/`tags` handling. Done since in step 7:
+  `listener` and the reporters.
 
 ## 1b. Step 5 details (commit: see `git log`)
 
@@ -189,7 +202,7 @@ Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenari
 ### 3.1 Design decisions taken in steps 0–3 (check against the doc)
 
 - `PluginRegistry` is partial (agreed with the user): `executor()`, `actions()` and, since step 5,
-  `elementSource()` and (step 6) `scenarioSource()`; no `reporter` yet (step 7).
+  `elementSource()`, (step 6) `scenarioSource()` and (step 7) `reporter()`; it is complete as in 3.3.
 - The api reuses `Element` and `Status` from the `framework` packages (they move in step 8).
 - `ActionResult.of(...)` is an additive helper required by the legacy bridge.
 - Superseded in step 4: `LegacyActionContext.scenario()` now returns the real context, and substitution is
@@ -233,6 +246,8 @@ Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenari
    rules never fire for CSV data (they do for SQLite). Left as is on purpose.
 4. FIXED in step 4: `Element` is Lombok `@Data`, so `hashCode` covers mutable fields and
    `StaticVariables.isConfigured` keyed by `Element` was fragile. `StaticVariables` is deleted.
+5. FIXED in step 7 (B3): an exception in a scenario used to escape `run()`: no report, no later scenarios. Now the
+   scenario is reported as Failed, the report is written and the exit code is 1 (the session close was fixed in step 3).
 
 ### 3.3 Housekeeping
 
@@ -244,24 +259,36 @@ Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenari
   use `git add <paths>; git commit -m ... -- <paths>` so the staged `Main.java` deletion stays out.
 - Keep CRLF in docs and sources; use edit/create tools; `core.autocrlf=true`.
 - Do not create planning/notes markdown files other than this one.
+- A run writes `results/<suite>.json` into the working directory unless the environment has `"reports": []` or an
+  `output` for the `json` report; tests that run a suite use `"reports": []` so nothing is written.
 
 ## 4. Prompt to continue in a new chat
 
 ```
 Context: Java / Maven test automation framework (DSAT) in C:\Users\Emil\IdeaProjects\DSAT2.
-The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-5 are done and
-committed: 9f4abf1, b4891be, 4a0a8b5, c4c2fcb, 7461954, and the step 5 and 6 commits in `git log`), then
+The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-7 are done and
+committed: 9f4abf1, b4891be, 4a0a8b5, c4c2fcb, 7461954, eae8cfb, a922945, cb34883; sections 2 and 3 there
+list the facts the module split needs), then
 .docs\MODULAR_ARCHITECTURE_PROPOSAL.md: section 8 (decisions, final; they win over code sketches),
-then section 4.5 (reports), section 3.4 (builder), section 6 (step 7) and the sections it refers to, and .docs\PROJECT_OVERVIEW.md for current-code facts.
+then section 3.1 (modules), section 3.3 (discovery, the shade warning), section 6 (step 8) and the sections it
+refers to (9.1 priorities 1 and 2, 9.5e test-jar, 10.2 one multi-module repository, section 7 risks, section 1
+"test of success"), and .docs\PROJECT_OVERVIEW.md for current-code facts.
 
-Task: implement step 7 of section 6 only (Reporter SPI), exactly as the proposal describes it.
+Task: implement step 8 of section 6 only (Maven split and standard bundle), exactly as the proposal describes it.
 Check section 6 of the proposal for the "done when" criteria and the exact scope before starting.
+Do it in compiling sub-steps inside the one step: first move Element/Status/result models into the api so
+`com.equbik.dsat.api` imports nothing from `com.equbik.framework`, then split the modules, then the bundle.
 
-Rules: do not start step 8. Keep it compiling and behaviour-preserving; run mvn test (Maven is at
-C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd, not on PATH).
-One commit with the trailer "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>",
-using a pathspec commit so the user's staged deletion of experiments/Main.java stays out. Use the
-edit and create tools, keep CRLF. Do not touch src/main/java/com/equbik/experiments (decision 8.6).
-Do not create markdown files except updating .docs\IMPLEMENTATION_PROGRESS.md at the end. Ask me
-before deviating from the doc.
+Rules: do not start step 9 (no `pluginDir`, no `plugins/` loader). Keep it compiling and behaviour-preserving;
+run mvn test (Maven is at C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd,
+not on PATH) from the parent after every sub-step; the test count must not drop. The "done when" is the section 1
+test of success: dsat-core compiles with no Selenium, RestAssured or sqlite-jdbc on its classpath, enforced by a build
+rule (ArchUnit or Maven Enforcer banned dependencies), and the shaded jar keeps every META-INF/services file merged
+(check it, do not assume). One commit with the trailer "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>",
+using a pathspec commit so the user's staged deletion of experiments/Main.java stays out; use `git mv` or pathspecs
+that include the moved files. Use the edit and create tools, keep CRLF. Do not touch
+src/main/java/com/equbik/experiments (decision 8.6; it stays out of the modules). Do not create markdown files except
+updating .docs\IMPLEMENTATION_PROGRESS.md at the end. Ask me before deviating from the doc, and ask me about what the
+doc leaves open: groupId (the proposal says both `com.equbik` and `com.equbik.dsat`), the publishing target (Maven
+Central or GitHub Packages, "to be chosen in step 8"), the release pipeline, and whether the api may depend on Lombok.
 ```
