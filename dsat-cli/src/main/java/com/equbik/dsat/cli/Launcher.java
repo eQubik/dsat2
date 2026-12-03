@@ -2,9 +2,13 @@ package com.equbik.dsat.cli;
 
 import com.equbik.dsat.Dsat;
 import com.equbik.dsat.DsatException;
-import com.equbik.dsat.RunResult;
+import com.equbik.dsat.core.plugins.CodeSources;
 
-import java.util.Arrays;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * Emil Vasilyev
@@ -16,31 +20,87 @@ public class Launcher {
 
     /*
      * Launcher class to start the app using CMD. Just provide the path to your environment and scenarios.
-     * It is a thin main: the arguments go to Dsat.builder(), and the result decides the exit code
+     * It is a thin main: the arguments go to Dsat.builder(), and the result decides the exit code.
+     * Plug-in jars are taken from the folder given with --plugins, else from a plugins folder next to the jar
+     * the launcher runs from (nothing happens when there is none)
      */
 
-    static final String USAGE = "Usage: java -jar dsat.jar <environment.json> <scenario> [<scenario> ...]"
+    static final String PLUGINS_OPTION = "--plugins";
+    static final String PLUGINS_FOLDER = "plugins";
+
+    static final String USAGE = "Usage: java -jar dsat.jar [--plugins <directory>] <environment.json> <scenario> [<scenario> ...]"
             + System.lineSeparator()
-            + "  <scenario> is a file or a directory; name the format explicitly with a prefix, e.g. json:scenario.txt";
+            + "  <scenario> is a file or a directory; name the format explicitly with a prefix, e.g. json:scenario.txt"
+            + System.lineSeparator()
+            + "  --plugins <directory> loads the plug-in jars of that directory; without it a '" + PLUGINS_FOLDER
+            + "' directory next to the jar is used when it exists";
+
+    /**
+     * The arguments without the options: the plug-ins directory (if given) and the environment with the scenarios.
+     **/
+    record Arguments(Path pluginDir, List<String> positional) {
+
+        static Arguments parse(String[] args) {
+            Path pluginDir = null;
+            List<String> positional = new ArrayList<>();
+            for (int i = 0; i < args.length; i++) {
+                String arg = args[i];
+                if (arg.equals(PLUGINS_OPTION)) {
+                    if (i + 1 >= args.length || pluginDir != null) {
+                        return null;
+                    }
+                    pluginDir = Path.of(args[++i]);
+                } else if (arg.startsWith(PLUGINS_OPTION + "=")) {
+                    if (pluginDir != null) {
+                        return null;
+                    }
+                    pluginDir = Path.of(arg.substring(PLUGINS_OPTION.length() + 1));
+                } else {
+                    positional.add(arg);
+                }
+            }
+            return positional.size() < 2 ? null : new Arguments(pluginDir, positional);
+        }
+
+    }
 
     public static void main(String[] args) {
         System.setProperty("file.encoding", "UTF-8");
 
-        if (args.length < 2) {
+        Arguments arguments = Arguments.parse(args);
+        if (arguments == null) {
             System.err.println(USAGE);
             System.exit(2);
+            return;
         }
-        String[] scenarios = Arrays.copyOfRange(args, 1, args.length);
+        List<String> positional = arguments.positional();
+        Path pluginDir = arguments.pluginDir() != null ? arguments.pluginDir() : defaultPluginDir().orElse(null);
 
-        RunResult result;
+        Dsat dsat;
         try {
-            result = Dsat.builder().env(args[0]).scenarios(scenarios).build().run();
-        } catch (DsatException e) {
+            dsat = Dsat.builder().env(positional.get(0))
+                    .scenarios(positional.subList(1, positional.size()).toArray(new String[0]))
+                    .pluginDir(pluginDir).startupListing(System.out::println).build();
+        } catch (DsatException | IllegalStateException e) {
             System.err.println(e.getMessage());
             System.exit(2);
             return;
         }
-        System.exit(result.exitCode());
+        int exitCode;
+        try (dsat) {
+            exitCode = dsat.run().exitCode();
+        }
+        System.exit(exitCode);
+    }
+
+    /**
+     * The plugins folder next to the jar this launcher runs from, if it exists.
+     **/
+    static Optional<Path> defaultPluginDir() {
+        return CodeSources.of(Launcher.class)
+                .filter(Files::isRegularFile)
+                .map(jar -> jar.resolveSibling(PLUGINS_FOLDER))
+                .filter(Files::isDirectory);
     }
 
 }

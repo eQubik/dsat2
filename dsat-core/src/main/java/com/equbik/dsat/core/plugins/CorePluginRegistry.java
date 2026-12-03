@@ -13,7 +13,9 @@ import com.equbik.dsat.core.executors.ExecutorRegistry;
 import com.equbik.dsat.core.input.ScenarioSourceRegistry;
 import com.equbik.dsat.core.reports.ReporterRegistry;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -27,6 +29,7 @@ public final class CorePluginRegistry implements PluginRegistry {
     /*
      * CorePluginRegistry class hands what a plug-in contributes to the registry of its kind. A plug-in that is
      * found twice (discovered and added by hand) is registered once; another plug-in with the same id is an error
+     * naming both (class and jar)
      */
 
     private final ExecutorRegistry executors;
@@ -34,7 +37,14 @@ public final class CorePluginRegistry implements PluginRegistry {
     private final ScenarioSourceRegistry scenarioSources;
     private final ReporterRegistry reporters;
     private final ActionRegistry actions;
-    private final Map<String, Class<?>> registered = new LinkedHashMap<>();
+    private final Map<String, Entry> registered = new LinkedHashMap<>();
+    private Entry current;
+
+    /**
+     * A registered plug-in and the actions its providers brought ("selenium:ClickElement").
+     **/
+    public record Entry(String id, Class<?> type, List<String> actions) {
+    }
 
     public CorePluginRegistry(ExecutorRegistry executors, ElementSourceRegistry elementSources,
                               ScenarioSourceRegistry scenarioSources, ReporterRegistry reporters,
@@ -47,13 +57,27 @@ public final class CorePluginRegistry implements PluginRegistry {
     }
 
     public void add(DsatPlugin plugin) {
-        Class<?> existing = registered.putIfAbsent(plugin.id(), plugin.getClass());
+        Entry existing = registered.get(plugin.id());
         if (existing == null) {
-            plugin.register(this);
-        } else if (existing != plugin.getClass()) {
-            throw new IllegalStateException("Plug-in id '" + plugin.id() + "' is used by two plug-ins: "
-                    + existing.getName() + " and " + plugin.getClass().getName());
+            Entry entry = new Entry(plugin.id(), plugin.getClass(), new ArrayList<>());
+            registered.put(plugin.id(), entry);
+            current = entry;
+            try {
+                plugin.register(this);
+            } finally {
+                current = null;
+            }
+        } else if (existing.type() != plugin.getClass()) {
+            throw new IllegalStateException("duplicate plug-in id '" + plugin.id() + "': "
+                    + CodeSources.describe(existing.type()) + " and " + CodeSources.describe(plugin.getClass()));
         }
+    }
+
+    /**
+     * The plug-ins in the order they were registered.
+     **/
+    public List<Entry> plugins() {
+        return List.copyOf(registered.values());
     }
 
     @Override
@@ -79,6 +103,9 @@ public final class CorePluginRegistry implements PluginRegistry {
     @Override
     public void actions(ActionProvider provider) {
         actions.register(provider);
+        if (current != null) {
+            provider.actions().keySet().forEach(name -> current.actions().add(provider.executorType() + ":" + name));
+        }
     }
 
 }

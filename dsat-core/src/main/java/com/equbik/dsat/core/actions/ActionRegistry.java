@@ -5,6 +5,7 @@ import com.equbik.dsat.api.ActionContext;
 import com.equbik.dsat.api.ActionProvider;
 import com.equbik.dsat.api.DsatAction;
 import com.equbik.dsat.api.Element;
+import com.equbik.dsat.core.plugins.CodeSources;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,20 +42,27 @@ public final class ActionRegistry {
     public synchronized void register(ActionProvider provider) {
         for (Map.Entry<String, Supplier<Action>> entry : provider.actions().entrySet()) {
             add(new Registered(provider.executorType(), entry.getKey(), entry.getValue(), provider,
-                    provider.getClass().getName()));
+                    CodeSources.describe(provider.getClass())));
         }
     }
 
     public synchronized void register(Class<? extends Action> type) {
         DsatAction meta = type.getAnnotation(DsatAction.class);
         if (meta == null) {
-            throw new IllegalArgumentException(type.getName() + " is not annotated with @DsatAction");
+            throw new IllegalArgumentException(CodeSources.describe(type) + " is not annotated with @DsatAction");
         }
-        add(new Registered(meta.executor(), meta.name(), () -> instantiate(type), null, type.getName()));
+        add(new Registered(meta.executor(), meta.name(), () -> instantiate(type), null, CodeSources.describe(type)));
     }
 
     public synchronized void register(String executor, String name, Supplier<Action> factory, String origin) {
         add(new Registered(executor, name, factory, null, origin));
+    }
+
+    /**
+     * Every registered action, by executor and name.
+     **/
+    public synchronized List<Registered> all() {
+        return byExecutor.values().stream().flatMap(actions -> actions.values().stream()).toList();
     }
 
     public synchronized Optional<Registered> find(String executor, String name) {

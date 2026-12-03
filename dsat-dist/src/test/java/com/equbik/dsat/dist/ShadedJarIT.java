@@ -40,10 +40,23 @@ class ShadedJarIT {
             String content = new String(jar.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8);
 
             assertEquals(new TreeSet<>(List.of("com.equbik.dsat.selenium.SeleniumPlugin",
-                            "com.equbik.dsat.restassured.RestAssuredPlugin")),
+                            "com.equbik.dsat.restassured.RestAssuredPlugin",
+                            "com.equbik.dsat.sqlite.SqlitePlugin")),
                     content.lines().map(String::trim).filter(line -> !line.isEmpty())
                             .collect(Collectors.toCollection(TreeSet::new)),
                     content);
+        }
+    }
+
+    @Test
+    void theSqliteDriverIsInTheBundleAndItsServiceFileIsKept() throws IOException {
+        try (JarFile jar = new JarFile(jar().toFile())) {
+            var entry = jar.getEntry("META-INF/services/java.sql.Driver");
+            assertNotNull(entry, "META-INF/services/java.sql.Driver is missing");
+            String content = new String(jar.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8);
+
+            assertTrue(content.contains("org.sqlite.JDBC"), content);
+            assertNotNull(jar.getEntry("com/equbik/dsat/sqlite/SqliteElementSourcePlugin.class"));
         }
     }
 
@@ -60,7 +73,7 @@ class ShadedJarIT {
             }
             java.util.Collections.sort(ids);
 
-            assertEquals(List.of("restassured", "selenium"), ids);
+            assertEquals(List.of("restassured", "selenium", "sqlite"), ids);
         }
     }
 

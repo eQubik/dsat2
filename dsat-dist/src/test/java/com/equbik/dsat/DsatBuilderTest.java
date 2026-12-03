@@ -220,7 +220,9 @@ class DsatBuilderTest {
                         return "restassured";
                     }
                 }).env(env).scenario(scenario("a", "api", "GETRequest")).build());
-        assertTrue(e.getMessage().contains("Plug-in id 'restassured' is used by two plug-ins"), e.getMessage());
+        assertTrue(e.getMessage().contains("duplicate plug-in id 'restassured'"), e.getMessage());
+        assertTrue(e.getMessage().contains(RestAssuredPlugin.class.getName() + " ("), e.getMessage());
+        assertTrue(e.getMessage().contains("DsatBuilderTest$1 ("), e.getMessage());
     }
 
     @Test

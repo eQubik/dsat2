@@ -1,4 +1,4 @@
-# DSAT – Implementation progress (steps 0–7 of the modular architecture)
+# DSAT – Implementation progress (steps 0–9 of the modular architecture)
 
 Status date: December 4, 2026. Spec: `MODULAR_ARCHITECTURE_PROPOSAL.md` (section 8 decisions win
 over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OVERVIEW.md`.
@@ -18,35 +18,183 @@ over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OV
 
 | 7 Reporter SPI | `cb34883` (details: section 1d) | `api`: `ReporterPlugin`, `RunListener`, `ReportConfig`, `SuiteInfo`, `PluginRegistry.reporter`; `framework/reports`: `ReporterRegistry`, `EnvironmentReportConfig`, `CompositeRunListener`, built-in `json` reporter (`JsonReporterPlugin`/`JsonRunListener`); `Environment.reports` (absent = JSON as before); `Dsat.builder().listener(..)`; `StatusRollUp` on step/scenario/suite results (also in the JSON); `ScenarioFailure`: a throwing scenario becomes a Failed scenario, the report is written and the exit code is 1; `JSONParser.convertSuite` deleted |
 
-`mvn test`: 185 tests, all green. Maven is not on PATH here:
+| 8 Maven split + standard bundle | `3e4c96e` (details: section 1e) | parent pom + `dsat-bom`, `dsat-api`, `dsat-core`, `dsat-cli`, `dsat-dist` and `plugins/dsat-{executor-selenium,executor-restassured,elements-sqlite}` under groupId `com.equbik.dsat`; packages renamed to `com.equbik.dsat.{api,core,cli,selenium,restassured,sqlite}`; `Element`/`Status`/result models/`ElementData`/exceptions/legacy helpers moved into the api (api imports nothing from core); Enforcer `bannedDependencies` keeps Selenium, RestAssured and sqlite-jdbc out of core and api, and core out of the plug-ins; shaded `dsat-dist` jar with merged services (checked by `ShadedJarIT`); `dsat-api` test-jar with `ActionTestKit`; GitHub Packages as `distributionManagement`; the release pipeline is deferred |
+
+| 9 External `plugins/` directory | this commit (details: section 1f) | `dsat-core` `core/plugins`: `PluginDirectory` (checks every `*.jar` of a folder, ONE parent-first `URLClassLoader`, `AutoCloseable`), `ApiCompatibility`, `CodeSources`, `PluginListing`; `dsat-api`: `ApiVersion` (`CURRENT` from a Maven-filtered `dsat-api.properties`, manifest attribute `DSAT-API-Version`); `Dsat.builder().pluginDir(Path)` / `.startupListing(Consumer)`, `Dsat` is `AutoCloseable`; CLI `--plugins <dir>` and a default `plugins/` next to the jar; duplicate action / plug-in id / service class now name the jar files; start-up listing; the SQLite plug-in joined the `dsat-dist` bundle; proof: `PluginDirectoryTest`, `DsatPluginDirTest`, `PluginsFolderTest`, `PluginsFolderShadedJarIT` (jars built at test time, run through the builder and `java -jar`) |
+
+`mvn test` (from the repository root, the parent): 229 unit tests, all green (api 13, core 127, restassured 7, dist 82),
+and `mvn verify` adds 14 integration tests on the shaded jar (`ShadedJarIT` 5, `PluginsFolderShadedJarIT` 9). Maven is
+not on PATH here:
 `C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd` (3.8.1).
-JDK 17; the pom targets 17 although the docs say Java 21.
+JDK 17; the poms target 17 although the docs say Java 21.
 
-## 2. Remaining (steps 8–9 of section 6, not started)
+## 2. Remaining
 
-8 Maven split + standard bundle · 9 External `plugins/` directory.
-Details and "done when" criteria: section 6 of the proposal.
+**Nothing is left in section 6: steps 0-9 are done.** Open items, none of them a step of the proposal:
 
-State handed to step 8: `Dsat.builder()...build().run()` is the one entry point; `run()` reports to listeners
-(section 1d) and returns a `RunResult` (`suite()`, `scenarioResults()`, `status()` = suite roll-up, `exitCode()`);
-`Launcher` is a thin main that only maps the result to the exit code. `PluginRegistry` has `executor`,
-`elementSource`, `scenarioSource`, `reporter` and `actions`. No `pluginDir` on the builder yet (step 9).
-`ScenarioContext` flows `Dsat.run` -> `ExecutorRegistry.open` and `ScenarioActionPerform` ->
-`StepActionPerform` -> `ElementActionPerform` -> `LegacyActionContext.scenario()`.
-`LegacyActionContext.service()` still returns `Optional.empty()` (no services until a later step).
-Nothing writes to `SuiteContext` automatically; it is the explicit cross-scenario channel (section 1a).
+- The release pipeline (CI that builds, deploys to GitHub Packages and attaches the `dsat-dist` jar to a release per
+  tag) stays deferred to the very end, the user's call. Only `distributionManagement` (GitHub Packages,
+  `https://maven.pkg.github.com/eQubik/dsat2`, server id `github`) is configured.
+- Not scheduled (9.1 "later"): the installer CLI (`dsat plugin add ...`), Docker images; and the annotation processor
+  that generates `META-INF/services/...Action` (8.7, "can ship after the first release").
+- Library jars: a jar in the plugins folder without the `DSAT-API-Version` attribute and service files is rejected
+  (the user's choice), so a plug-in that needs a third-party library has to carry it itself (fat jar) or sit in the
+  bundle. The thin jars of the real plug-ins (`dsat-executor-restassured` and so on) are NOT usable in the folder as
+  they are: they have no `DSAT-API-Version` manifest entry and their libraries are not in the folder. Proposal 9.1 B
+  (`plugins/dsat-executor-restassured.jar`) therefore describes something that does not work yet.
+- `README.md` still describes the pre-step-6 classes; the proposal's snippets still show groupId `com.equbik`.
+- `LegacyActionContext.service()` still returns `Optional.empty()`; nothing writes to `SuiteContext` automatically.
+- `src/main/resources/scenarios` holds gitignored local data; the experiments code lives in the top-level
+  `experiments/` directory, outside every module (8.6).
+- The proposal said 9.1 lists only Selenium and RestAssured for the bundle; the user decided in step 9 to add SQLite
+  too (section 1f).
 
-Facts for the module split (step 8): the api still imports core packages: `Element`
-(`framework.models.element_model`; `ElementSource`, `ActionProvider`, `ActionContext`, `InlineElement`,
-`RunListener`), `Status` (`framework.services.dictionaries`; `ActionResult`, `SimpleActionResult`) and
-`ScenarioResult`/`SuiteResult` (`framework.models.output_models`; `RunListener`). They have to move into
-`dsat-api` (they are Lombok classes, so api needs Lombok or they are rewritten; `ScenarioResult`/`SuiteResult`/`StepResult`
-also carry Jackson annotations). The in-module plug-ins are `framework/plugins/{Selenium,RestAssured,Sqlite}Plugin`;
-the Selenium/REST code is spread over `framework/behavior`, `framework/executions`, `framework/executors`,
-`framework/environments` (typed configs) and `framework/adapters/sql`. `DsatPlugin` services are listed in
-`src/main/resources/META-INF/services/com.equbik.dsat.api.DsatPlugin` (no `Action` service file exists yet).
-The pom is one module (`dsat` 0.2.0, Java 17, assembly plug-in, `Launcher` is `com.equbik.Launcher`).
-`src/main/resources/scenarios` holds gitignored local data and `Scheme.png`; `com.equbik.experiments` stays put (8.6).
+State after step 9: the repository is a multi-module Maven build (section 1e). `Dsat.builder()...build().run()` is
+the one entry point (`com.equbik.dsat.Dsat` in `dsat-core`); plug-ins are discovered by `ServiceLoader` over `DsatPlugin`
+and `Action` with the builder's class loader, or with the shared loader of the plugins folder when `pluginDir(..)` is
+given (section 1f), and added explicitly with `.plugin(..)` / `.action(..)`. The CLI
+(`com.equbik.dsat.cli.Launcher`, arguments `[--plugins <dir>] <environment.json> <scenario> [...]`, exit 0 / 1 failed
+action / 2 usage, `DsatException` or a duplicate). `PluginRegistry` has `executor`, `elementSource`, `scenarioSource`,
+`reporter` and `actions`; the registries are in `dsat-core` (`ActionRegistry`, `ExecutorRegistry`,
+`ElementSourceRegistry`, `ScenarioSourceRegistry`, `ReporterRegistry`, all under `com.equbik.dsat.core.*`). The
+shaded bundle (`dsat-dist`) contains core + cli + Selenium + RestAssured + SQLite elements.
+
+## 1f. Step 9 details (commit: see `git log`)
+
+Decisions the user took (the proposal left them open):
+
+- Manifest attribute `DSAT-API-Version: <version>` (the version of `dsat-api` the plug-in was built against).
+  Compatibility rule: the same major and minor while the API is 0.x (0.2.x runs 0.2.*, patch and a `-SNAPSHOT` suffix
+  are ignored), the same major from 1.0 (`ApiCompatibility`). The version running is `ApiVersion.CURRENT`, read from
+  `dsat-api.properties` that Maven filters (`${project.version}`) in `dsat-api`, because neither the shaded manifest
+  nor the reactor class directories carry an `Implementation-Version`.
+- Default folder: the CLI uses `--plugins <dir>` / `--plugins=<dir>` (anywhere among the arguments, once), else a
+  `plugins/` directory next to the jar the launcher runs from; a missing default folder is silent. The builder loads a
+  folder only when `pluginDir(Path)` is called, so embedding and tests behave as before. A directory that is given
+  explicitly and does not exist is a `DsatException`.
+- `pluginDir` takes ONE directory; only the `*.jar` files directly in it (any case), sorted by name; no single jar
+  files, no recursion.
+- A bad jar fails the run (nothing is skipped): unreadable zip, no `DSAT-API-Version` attribute, no
+  `META-INF/services/...DsatPlugin` or `...Action` entry (comment-only files do not count), an invalid or incompatible
+  version: all `DsatException`s naming the jar (and, for the version, both versions and what the host accepts). The
+  Launcher prints the message and exits 2. Consequence: a library jar cannot sit in the folder (section 2).
+- Duplicates are an `IllegalStateException` (as every other duplicate before, so the builder tests stay valid; the
+  Launcher also catches it and exits 2) and name the files: `duplicate action stub:Hello: com.acme.One (first.jar) and
+  com.acme.Two (second.jar)`; the same for `duplicate plug-in id 'x': ...`. `ActionRegistry`/`CorePluginRegistry` build
+  the origin with `CodeSources.describe(class)` = `class (file name)` (the whole path for a class directory). The same
+  service class declared by two jars, or by a jar and the bundle, is caught by `PluginDirectory` before anything is
+  loaded (`ServiceLoader` would silently keep only one): `duplicate Action com.acme.A: one.jar and two.jar`. No
+  override: a plug-in action named like a built-in one (`restassured:GETRequest`) is the same error (9.5a).
+- Start-up listing: always printed, bundled plug-ins included. The CLI sends it to stdout
+  (`startupListing(System.out::println)`), the builder logs it at INFO through `java.util.logging` unless a sink is
+  given. Format: `DSAT plug-ins (n):` then per plug-in `  <id>  <class> (<file>)` and
+  `    actions: <executor:Name>, ...` (what its providers brought), then `DSAT actions (n):` with
+  `  <executor>:<Name>  <class> (<file>)` for the single actions (`Action` services, `.action(..)`). It is printed
+  before the environment and scenarios are read.
+- `Dsat` is `AutoCloseable`: `close()` closes the plug-in loader (releases the jars, matters on Windows); `run()` does
+  not, so one `build()` can run twice. A failing `build()` closes the loader itself. The CLI closes it after the run.
+- The SQLite plug-in (`dsat-elements-sqlite` + sqlite-jdbc) is now part of the `dsat-dist` bundle (compile scope);
+  `ShadedJarIT` expects three `DsatPlugin` entries and checks that `META-INF/services/java.sql.Driver` kept
+  `org.sqlite.JDBC`. The jar grew to 51 MB.
+
+How it works: `Builder.build()` opens `PluginDirectory.open(dir, classLoader)` (checks above, then one
+`URLClassLoader(urls, parent)`; parent-first, so `dsat-api` and Selenium/RestAssured classes always come from the
+bundle); `ServiceLoader.load(DsatPlugin.class, loader)` and `ServiceLoader.load(Action.class, loader)` use that loader
+explicitly (it also sees the parent's services, so the classpath is not loaded twice); with `discovery(false)` only
+providers whose class was defined by the plug-in loader are kept. Programmatic `.plugin(..)`/`.action(..)` come after.
+
+Tests (the jars are compiled at test time from source strings against `dsat-api` only, by `PluginJars` in the
+`dsat-core` test-jar, so their classes are NOT on the test class path and a jar is the only place they can come from):
+`ApiCompatibilityTest` (5), `PluginDirectoryTest` (15: empty/missing/file, order, shared loader and parent-first API,
+not-a-plug-in cases, versions, not a zip, same class in two jars, redeclaring a bundle class, `close()` frees the jar),
+`DsatPluginDirTest` (9: a jar adds an action and an executor and runs, control without the folder, discovery off,
+missing folder, duplicate action / plug-in id, bad version, not a plug-in, closing after success and after a failed
+build), `PluginsFolderTest` in `dsat-dist` (4: the real RestAssured executor gets `PluginHello` from a dropped jar,
+duplicate with a built-in action and with a bundled plug-in id, parent-first), `LauncherArgumentsTest` (4), and the
+integration test `PluginsFolderShadedJarIT` (9, separate JVM, `java -jar dsat-dist-0.2.0.jar`): unknown action without
+the folder (exit 2, bundle listed), `--plugins <dir>` runs the scenario (exit 0, report JSON has the plug-in's
+message), a `plugins/` next to a copy of the jar with no argument, a missing default folder is silent, two jars with the
+same action (exit 2, both jars named), an action named like a built-in (names `my-actions.jar` and the shaded jar), an
+incompatible API version, a jar that is not a plug-in, a missing `--plugins` directory.
+
+Changed existing behaviour: the duplicate plug-in id message is now `duplicate plug-in id 'x': A (a.jar) and B (b.jar)`
+(was `Plug-in id 'x' is used by two plug-ins: A and B`; `DsatBuilderTest` adjusted); action origins in duplicate
+messages carry the file. A run without a plug-in directory does the same as before apart from the listing.
+
+Verified, not assumed: the shaded jar's `META-INF/services/com.equbik.dsat.api.DsatPlugin` lists exactly the Selenium,
+RestAssured and SQLite plug-ins (`ShadedJarIT`), the plug-in jars of the folder are only on the plug-in loader (their
+classes are not in the bundle; the listing shows `com.acme.dsat.PluginHello (my-actions.jar)`), Enforcer still keeps
+Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was added to either).
+
+## 1e. Step 8 details (commit `3e4c96e`, made by the user from the working tree)
+
+- Layout (groupId `com.equbik.dsat`, version `0.2.0`, Java 17):
+  `pom.xml` (`dsat-parent`, aggregator; third-party and sibling versions in `dependencyManagement`; plug-in versions in
+  `pluginManagement`) · `dsat-bom` (no parent on purpose, so a user can import it; version kept in step by hand or
+  `mvn versions:set`; lists api, api test-jar, core, cli, both executors, sqlite, dist) · `dsat-api` · `dsat-core` ·
+  `dsat-cli` · `dsat-dist` · `plugins/dsat-executor-selenium` · `plugins/dsat-executor-restassured` ·
+  `plugins/dsat-elements-sqlite`. The old single `dsat` artifact (`com.equbik:dsat`) and the assembly plug-in are gone.
+- Packages moved (the user chose "rename now"): `com.equbik.framework.*` and `com.equbik.Launcher` no longer exist.
+  `com.equbik.dsat.api` (+ `.results`, `.legacy`, test helpers in `.testing`), `com.equbik.dsat` (`Dsat`, `RunResult`,
+  `DsatException`, `ValidationException`, in core) and `com.equbik.dsat.core.{actions,adapters(.csv),context,environments,
+  executors,input(.json),models.input_models,perform,pipeline,plugins,reports,services}`, `com.equbik.dsat.cli.Launcher`,
+  `com.equbik.dsat.selenium` (`Selenium`, `SeleniumPlugin`, `SeleniumBrowser`, `ExecutionException`, `.config`,
+  `.drivers.chrome`, `.actions`, `.actions.advanced`), `com.equbik.dsat.restassured` (`RestAssured`, `RestAssuredPlugin`,
+  `RestAssuredSetup`, `.config`, `.actions` incl. `HTTPMethods`), `com.equbik.dsat.sqlite`.
+- What moved into `dsat-api` so that it imports nothing from core: `Element`, `Status`, `Fields`, `ElementData` (the
+  `element.<id>.id/value` keys), `AdapterException`, `AdapterConfigException`, `ExecutorException` (all in
+  `com.equbik.dsat.api`); `results.{ActionResult, StepResult, ScenarioResult, SuiteResult, StatusRollUp}` (the report
+  models keep their names, so there are two `ActionResult`s: the interface `api.ActionResult` for actions and the
+  legacy class `api.results.ActionResult` that the reports and the `TakeAction` classes use); `legacy.{TakeAction,
+  Execution, StatusMessage, LegacyBridge}`. `LegacyBridge` is now generic: `bridge(type, parameterTypes, argumentsFromContext)`;
+  `SeleniumActions` and `RestActions` give it their constructor shape. The api depends on `jackson-annotations` and on
+  Lombok (`provided`, the user agreed).
+- Plug-ins depend on `dsat-api` only (+ their technology, `jackson-annotations`, Lombok). `ActionRegistry.builtIn()` and
+  `ExecutorRegistry.builtIn()` are deleted; `ElementSourceRegistry.builtIn()` now registers CSV only. The convenience
+  constructors of `ElementActionPerform`/`StepActionPerform`/`ScenarioActionPerform` use an empty `new ActionRegistry()`.
+  The four empty placeholders `Appium/Playwright/Testcontainers/WiremockConfig` stayed in core
+  (`com.equbik.dsat.core.environments`); `QueryDBElements` (entirely commented out) went to the sqlite module.
+- Build rules (maven-enforcer 3.4.1 `bannedDependencies`, phase `validate`, all scopes, transitive): `dsat-core` and
+  `dsat-api`: no `org.seleniumhq.selenium`, `io.rest-assured`, `org.xerial:sqlite-jdbc`, `dsat-executor-*`,
+  `dsat-elements-*` (api also no `dsat-core`); each plug-in: no `dsat-core`, no `dsat-cli`. Checked by adding RestAssured to
+  `dsat-core`: the build fails with the rule's message. `CoreClasspathTest` (3 tests) asserts the same at runtime.
+- Shaded jar (`dsat-dist/target/dsat-dist-0.2.0.jar`, 36 MB): `maven-shade-plugin` 3.5.0 with
+  `ServicesResourceTransformer`, `ManifestResourceTransformer` (`Main-Class: com.equbik.dsat.cli.Launcher`,
+  `Multi-Release: true`), signature files and `module-info.class` excluded, dependency-reduced pom off. Verified, not
+  assumed: `META-INF/services/com.equbik.dsat.api.DsatPlugin` in the jar lists exactly `SeleniumPlugin` and
+  `RestAssuredPlugin` (17 service files in total, third-party ones merged too), no `.SF/.DSA/.RSA`, no sqlite classes;
+  `java -jar` prints the usage and exits 2. `ShadedJarIT` (failsafe 3.2.5, `mvn verify`) checks the services file, that a
+  bare `URLClassLoader` over the jar finds both plug-ins with `ServiceLoader`, the manifest and the signatures.
+  Shade warns about "overlapping resources" (`META-INF/LICENSE`, `NOTICE`, `DEPENDENCIES`, `MANIFEST.MF`,
+  `groovy-release-info.properties`); that is expected and harmless.
+- Test-jars: `dsat-api` (test helpers for action authors, 9.5e): `StubExecution`, `MapScenarioContext`, and the new
+  `ActionTestKit` (runs one `Action` on one `Element` with a fake session, variables, scenario context and services;
+  4 tests). `dsat-core`: `ExampleFiles` (copies the resource to a temp file when it comes from a jar), the example data
+  `src/test/resources/example`, `LineScenarioSourcePlugin`.
+- Where the tests live: api (13): `ApiContractTest`, `ActionTestKitTest`; core (98): everything that needs no plug-in
+  (`RunReportingTest`, `StepSubstitutionTest`, `ScenarioCloseTest`, `SubstitutionTest`, loading, index, JSON source,
+  reporters, ...); restassured (7): `RestActionsPrepareTest` (uses `MapScenarioContext`, not core); dist (74): the
+  integration tests that need the real plug-ins: `DsatBuilderTest`, `ActionRegistryTest`, `ElementSourceRegistryTest`,
+  `BuiltInExecutorPluginsTest`, `ExecutorRegistryTest`, `ScenarioPlannerTest`, `RestScenarioCharacterisationTest`, with
+  `testing.BuiltIns` (registries with Selenium, RestAssured and SQLite) in place of the deleted `builtIn()` factories.
+  `dsat-elements-sqlite` is a test-scope dependency of `dsat-dist`. The test count went from 185 to 192 (+3
+  `CoreClasspathTest`, +4 `ActionTestKitTest`; `ElementActionPerformSourceTest` is the old source-grep test moved out of
+  `ActionRegistryTest` so that it runs in core, where the source lives).
+
+### Judgment calls in step 8 (the doc is silent; check them)
+
+- Version stays `0.2.0`; the groupId change (`com.equbik` -> `com.equbik.dsat`) is a break for anyone using the old
+  artifact. The proposal's snippets in 9.1 still show `com.equbik` and `dsat-cli` / `dsat-executor-restassured`
+  coordinates; they should read `com.equbik.dsat`.
+- The integration tests live in `dsat-dist` (the one module that has everything), not in a separate `dsat-it` module.
+- Tests that read relative paths: the example env says `adapter_path: src/test/resources/example/elements.csv`; the dist
+  tests overwrite it with the absolute path of the extracted file, core tests rely on the module directory.
+- The CLI has no `--plugins`/version flags (step 9), `Main-Class` is set only in the shaded jar; `dsat-cli` alone is run
+  with `mvn exec:java` or from a user's own project.
+- The old `src/main/resources/META-INF/MANIFEST.MF` (IDE artifact, `Main-Class: com.equbik.Launcher`) was deleted.
+- `README.md` still describes the pre-step-6 classes (`DSAT`, `SuiteActionPerform`); not touched here.
+- Not done on purpose: publishing (credentials), the release pipeline (deferred by the user), sources/javadoc jars,
+  an ArchUnit test (Enforcer was chosen), `Action` service files (none exist), an annotation processor (8.7, later).
 
 ## 1d. Step 7 details (commit: see `git log`)
 
@@ -203,7 +351,7 @@ The pom is one module (`dsat` 0.2.0, Java 17, assembly plug-in, `Launcher` is `c
 
 - `PluginRegistry` is partial (agreed with the user): `executor()`, `actions()` and, since step 5,
   `elementSource()`, (step 6) `scenarioSource()` and (step 7) `reporter()`; it is complete as in 3.3.
-- The api reuses `Element` and `Status` from the `framework` packages (they move in step 8).
+- The api reused `Element` and `Status` from the `framework` packages until step 8; they now live in `dsat-api`.
 - `ActionResult.of(...)` is an additive helper required by the legacy bridge.
 - Superseded in step 4: `LegacyActionContext.scenario()` now returns the real context, and substitution is
   generic in `Substitution` (see section 1a); the per-action-name rules below are historical.
@@ -251,13 +399,22 @@ The pom is one module (`dsat` 0.2.0, Java 17, assembly plug-in, `Launcher` is `c
 
 ### 3.3 Housekeeping
 
-- Do not touch `../experiments` (decision 8.6). The user's staged deletion
-  of `experiments/Main.java` is intentionally not in any commit.
+- Do not touch `experiments/` (decision 8.6; the user moved it to the repository root in the step 8 commit, it is
+  outside every module). The staged deletion of `experiments/Main.java` went into that commit.
 - The gitignored local data under `src/main/resources/scenarios` still uses numeric action codes and
   needs a one-time conversion to names.
 - Commit per step with the trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`;
   use `git add <paths>; git commit -m ... -- <paths>` so the staged `Main.java` deletion stays out.
 - Keep CRLF in docs and sources; use edit/create tools; `core.autocrlf=true`.
+- Build from the repository root: `mvn test` (unit tests of every module), `mvn verify` (also builds the shaded jar and
+  runs `ShadedJarIT` and `PluginsFolderShadedJarIT`), `mvn clean verify` before trusting the shaded jar (a stale
+  `target/dsat-dist-*.jar` is shaded again otherwise). `-pl <module>` needs `-am` because nothing is installed in the
+  local repository.
+- Test plug-in jars: `com.equbik.dsat.testing.PluginJars` (in the `dsat-core` test-jar) compiles source strings against
+  `dsat-api` and writes a jar with the `DSAT-API-Version` entry and service files; use it instead of putting test
+  classes on the class path (a class on the class path would win over the jar, parent-first).
+- Big mechanical edits (package renames) were done with the edit tool through parallel sub-agents, one slice of files
+  each, from a generated old-to-new FQN list; the compiler found the few same-package accesses that had lost their import.
 - Do not create planning/notes markdown files other than this one.
 - A run writes `results/<suite>.json` into the working directory unless the environment has `"reports": []` or an
   `output` for the `json` report; tests that run a suite use `"reports": []` so nothing is written.
@@ -266,29 +423,28 @@ The pom is one module (`dsat` 0.2.0, Java 17, assembly plug-in, `Launcher` is `c
 
 ```
 Context: Java / Maven test automation framework (DSAT) in C:\Users\Emil\IdeaProjects\DSAT2.
-The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-7 are done and
-committed: 9f4abf1, b4891be, 4a0a8b5, c4c2fcb, 7461954, eae8cfb, a922945, cb34883; sections 2 and 3 there
-list the facts the module split needs), then
-.docs\MODULAR_ARCHITECTURE_PROPOSAL.md: section 8 (decisions, final; they win over code sketches),
-then section 3.1 (modules), section 3.3 (discovery, the shade warning), section 6 (step 8) and the sections it
-refers to (9.1 priorities 1 and 2, 9.5e test-jar, 10.2 one multi-module repository, section 7 risks, section 1
-"test of success"), and .docs\PROJECT_OVERVIEW.md for current-code facts.
+The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-9 are done; steps 0-8 are committed:
+9f4abf1, b4891be, 4a0a8b5, c4c2fcb, 7461954, eae8cfb, a922945, cb34883, 3e4c96e; step 9 is the commit after them, see
+`git log`; section 1f, section 2 "Remaining" and the notes in section 3 say what exists and what is open), then
+.docs\MODULAR_ARCHITECTURE_PROPOSAL.md: section 8 (decisions, final; they win over code sketches), section 6 (nothing
+is left in it) and 9.1 ("later": installer CLI, Docker images), 8.7 (annotation processor), and .docs\PROJECT_OVERVIEW.md
+for current-code facts. The repository is a multi-module Maven build (dsat-api, dsat-core, dsat-cli, dsat-dist,
+plugins/*), groupId com.equbik.dsat, packages com.equbik.dsat.*.
 
-Task: implement step 8 of section 6 only (Maven split and standard bundle), exactly as the proposal describes it.
-Check section 6 of the proposal for the "done when" criteria and the exact scope before starting.
-Do it in compiling sub-steps inside the one step: first move Element/Status/result models into the api so
-`com.equbik.dsat.api` imports nothing from `com.equbik.framework`, then split the modules, then the bundle.
+Task: ask me which open item to do next; do not pick one yourself. Candidates (section 2 of the progress doc): (a) the
+release pipeline (CI: build, deploy to GitHub Packages, attach the dsat-dist jar per tag; deferred to the very end, my
+call); (b) make the real plug-in jars usable in the plugins/ folder (DSAT-API-Version in their manifests, and a decision
+about library jars, which the loader rejects today; the proposal's 9.1 example B does not work until then); (c) the
+annotation processor for META-INF/services/...Action (8.7); (d) installer CLI / Docker images (9.1 "later"); (e)
+refresh README.md and the proposal's snippets (groupId com.equbik.dsat, the plugins folder as built).
+Whatever is chosen: compiling sub-steps, `mvn test` after each, `mvn clean verify` at the end.
 
-Rules: do not start step 9 (no `pluginDir`, no `plugins/` loader). Keep it compiling and behaviour-preserving;
-run mvn test (Maven is at C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd,
-not on PATH) from the parent after every sub-step; the test count must not drop. The "done when" is the section 1
-test of success: dsat-core compiles with no Selenium, RestAssured or sqlite-jdbc on its classpath, enforced by a build
-rule (ArchUnit or Maven Enforcer banned dependencies), and the shaded jar keeps every META-INF/services file merged
-(check it, do not assume). One commit with the trailer "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>",
-using a pathspec commit so the user's staged deletion of experiments/Main.java stays out; use `git mv` or pathspecs
-that include the moved files. Use the edit and create tools, keep CRLF. Do not touch
-src/main/java/com/equbik/experiments (decision 8.6; it stays out of the modules). Do not create markdown files except
-updating .docs\IMPLEMENTATION_PROGRESS.md at the end. Ask me before deviating from the doc, and ask me about what the
-doc leaves open: groupId (the proposal says both `com.equbik` and `com.equbik.dsat`), the publishing target (Maven
-Central or GitHub Packages, "to be chosen in step 8"), the release pipeline, and whether the api may depend on Lombok.
+Rules: Maven is at C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd (not on PATH),
+run from the repository root; the test count must not drop (229 unit tests: api 13, core 127, restassured 7, dist 82,
+plus 14 integration tests). Keep the build rules: dsat-core and dsat-api free of Selenium, RestAssured and sqlite-jdbc
+(Maven Enforcer), plug-ins depend on dsat-api only, every META-INF/services file merged in the shaded jar. One commit per
+piece of work with the trailer "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>", using a pathspec
+commit (`git add <paths>; git commit -- <paths>`) so that nothing the user changed on their own goes in. Use the edit
+and create tools, keep CRLF. Do not touch experiments/ (decision 8.6). Do not create markdown files except updating
+.docs\IMPLEMENTATION_PROGRESS.md. Ask me before deviating from the doc and about what the doc leaves open.
 ```

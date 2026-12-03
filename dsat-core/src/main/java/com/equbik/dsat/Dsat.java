@@ -23,6 +23,8 @@ import com.equbik.dsat.core.perform.ScenarioFailure;
 import com.equbik.dsat.core.pipeline.ExecutableScenario;
 import com.equbik.dsat.core.pipeline.ScenarioPlanner;
 import com.equbik.dsat.core.plugins.CorePluginRegistry;
+import com.equbik.dsat.core.plugins.PluginDirectory;
+import com.equbik.dsat.core.plugins.PluginListing;
 import com.equbik.dsat.core.reports.CompositeRunListener;
 import com.equbik.dsat.core.reports.ReporterRegistry;
 import com.equbik.dsat.core.services.JSONParser;
@@ -33,9 +35,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 
@@ -45,7 +49,7 @@ import java.util.logging.Logger;
  * https://www.linkedin.com/in/emilvas/
  **/
 
-public final class Dsat {
+public final class Dsat implements AutoCloseable {
 
     /*
      * Dsat class is the main class of the framework and its one entry point: the command line, tests and embedding
@@ -83,18 +87,31 @@ public final class Dsat {
     private final ActionRegistry actionRegistry;
     private final List<ExecutableScenario> scenarios;
     private final RunListener listener;
+    private final PluginDirectory pluginDirectory;
 
     private Dsat(Environment environment, ExecutorRegistry executorRegistry, ActionRegistry actionRegistry,
-                 List<ExecutableScenario> scenarios, RunListener listener) {
+                 List<ExecutableScenario> scenarios, RunListener listener, PluginDirectory pluginDirectory) {
         this.environment = environment;
         this.executorRegistry = executorRegistry;
         this.actionRegistry = actionRegistry;
         this.scenarios = scenarios;
         this.listener = listener;
+        this.pluginDirectory = pluginDirectory;
     }
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    /**
+     * Closes the class loader of the plug-in directory (if there is one), which releases the jar files. run() does
+     * not close it, so one build can run more than once; without a plug-in directory there is nothing to close.
+     **/
+    @Override
+    public void close() {
+        if (pluginDirectory != null) {
+            pluginDirectory.close();
+        }
     }
 
     /**
@@ -141,6 +158,8 @@ public final class Dsat {
 
         private boolean discovery = true;
         private ClassLoader classLoader = Dsat.class.getClassLoader();
+        private Path pluginDir;
+        private Consumer<String> startupListing;
         private Path env;
         private final List<DsatPlugin> plugins = new ArrayList<>();
         private final List<Consumer<ActionRegistry>> actionRegistrations = new ArrayList<>();
@@ -163,6 +182,26 @@ public final class Dsat {
          **/
         public Builder classLoader(ClassLoader classLoader) {
             this.classLoader = classLoader;
+            return this;
+        }
+
+        /**
+         * The plugins/ folder (decision 9.1): every {@code *.jar} directly in it is a plug-in jar. All of them share
+         * one parent-first class loader (the parent is {@link #classLoader(ClassLoader)}), found by ServiceLoader
+         * with that loader. A directory that does not exist, a jar that is not a plug-in or was built against an
+         * incompatible dsat-api, and a duplicate between two jars fail build(), naming the jar(s). Close the
+         * {@code Dsat} to release the jars.
+         **/
+        public Builder pluginDir(Path directory) {
+            this.pluginDir = directory;
+            return this;
+        }
+
+        /**
+         * Where the start-up listing of the loaded plug-ins goes, line by line; by default it is logged at INFO.
+         **/
+        public Builder startupListing(Consumer<String> sink) {
+            this.startupListing = sink;
             return this;
         }
 
@@ -237,14 +276,32 @@ public final class Dsat {
          * Discovers, loads, resolves and validates. Nothing is opened, so build() alone is a dry run.
          **/
         public Dsat build() {
+            PluginDirectory pluginDirectory = pluginDir == null ? null : PluginDirectory.open(pluginDir, classLoader);
+            try {
+                return build(pluginDirectory);
+            } catch (RuntimeException | Error e) {
+                if (pluginDirectory != null) {
+                    try {
+                        pluginDirectory.close();
+                    } catch (RuntimeException closing) {
+                        e.addSuppressed(closing);
+                    }
+                }
+                throw e;
+            }
+        }
+
+        private Dsat build(PluginDirectory pluginDirectory) {
             ExecutorRegistry executors = new ExecutorRegistry();
             ElementSourceRegistry elementSources = new ElementSourceRegistry();
             elementSources.register(new CsvElementSourcePlugin());
             ScenarioSourceRegistry scenarioSources = ScenarioSourceRegistry.builtIn();
             ReporterRegistry reporters = ReporterRegistry.builtIn();
             ActionRegistry actions = new ActionRegistry();
-            registerPlugins(new CorePluginRegistry(executors, elementSources, scenarioSources, reporters, actions),
-                    actions);
+            CorePluginRegistry registry =
+                    new CorePluginRegistry(executors, elementSources, scenarioSources, reporters, actions);
+            registerPlugins(registry, actions, pluginDirectory);
+            listPlugins(registry, actions);
 
             Environment environment = loadEnvironment();
             List<RunListener> allListeners = new ArrayList<>(reporters.create(environment));
@@ -252,19 +309,42 @@ public final class Dsat {
             List<ScenarioDefinition> definitions = loadScenarios(scenarioSources);
             List<ExecutableScenario> planned =
                     new ScenarioPlanner(environment, executors, elementSources, actions).plan(definitions);
-            return new Dsat(environment, executors, actions, planned, new CompositeRunListener(allListeners));
+            return new Dsat(environment, executors, actions, planned, new CompositeRunListener(allListeners),
+                    pluginDirectory);
         }
 
-        private void registerPlugins(CorePluginRegistry registry, ActionRegistry actions) {
-            if (discovery) {
-                for (DsatPlugin plugin : ServiceLoader.load(DsatPlugin.class, classLoader)) {
-                    registry.add(plugin);
+        private void registerPlugins(CorePluginRegistry registry, ActionRegistry actions,
+                                     PluginDirectory pluginDirectory) {
+            if (discovery || pluginDirectory != null) {
+                ClassLoader loader = pluginDirectory == null ? classLoader : pluginDirectory.classLoader();
+                // the loader of the folder also sees the services of its parent; discovery(false) keeps only the jars
+                Predicate<Class<?>> wanted = type -> discovery || type.getClassLoader() == loader;
+                try {
+                    ServiceLoader.load(DsatPlugin.class, loader).stream()
+                            .filter(provider -> wanted.test(provider.type()))
+                            .forEach(provider -> registry.add(provider.get()));
+                    ServiceLoader.load(Action.class, loader).stream()
+                            .filter(provider -> wanted.test(provider.type()))
+                            .forEach(provider -> actions.register(provider.type()));
+                } catch (ServiceConfigurationError e) {
+                    if (pluginDirectory == null) {
+                        throw e;
+                    }
+                    throw new DsatException("A plug-in of '" + pluginDirectory.directory()
+                            + "' can't be loaded: " + e.getMessage(), e);
                 }
-                ServiceLoader.load(Action.class, classLoader).stream()
-                        .forEach(provider -> actions.register(provider.type()));
             }
             plugins.forEach(registry::add);
             actionRegistrations.forEach(registration -> registration.accept(actions));
+        }
+
+        private void listPlugins(CorePluginRegistry registry, ActionRegistry actions) {
+            List<String> lines = PluginListing.lines(registry, actions);
+            if (startupListing != null) {
+                lines.forEach(startupListing);
+            } else {
+                logger.info(String.join(System.lineSeparator(), lines));
+            }
         }
 
         private Environment loadEnvironment() {

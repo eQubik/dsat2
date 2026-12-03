@@ -13,8 +13,8 @@
 
     <artifactId>dsat-dist</artifactId>
     <name>DSAT standard bundle</name>
-    <description>One runnable jar: core + CLI + Selenium + RestAssured. Also where the integration tests of core with
-        the real plug-ins live.</description>
+    <description>One runnable jar: core + CLI + Selenium + RestAssured + SQLite elements. Also where the integration
+        tests of core with the real plug-ins live.</description>
 
     <dependencies>
         <dependency>
@@ -32,7 +32,6 @@
         <dependency>
             <groupId>com.equbik.dsat</groupId>
             <artifactId>dsat-elements-sqlite</artifactId>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.equbik.dsat</groupId>
