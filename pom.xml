@@ -14,10 +14,9 @@
     <modules>
         <module>dsat-bom</module>
         <module>dsat-api</module>
+        <module>dsat-processor</module>
         <module>dsat-core</module>
-        <module>plugins/dsat-executor-selenium</module>
-        <module>plugins/dsat-executor-restassured</module>
-        <module>plugins/dsat-elements-sqlite</module>
+        <module>plugins</module>
         <module>dsat-cli</module>
         <module>dsat-dist</module>
     </modules>
@@ -43,6 +42,7 @@
         <resources.plugin.version>3.5.0</resources.plugin.version>
         <install.plugin.version>3.2.0</install.plugin.version>
         <deploy.plugin.version>3.2.0</deploy.plugin.version>
+        <dependency.plugin.version>3.8.1</dependency.plugin.version>
     </properties>
 
     <dependencyManagement>
@@ -57,6 +57,11 @@
                 <artifactId>dsat-api</artifactId>
                 <version>${project.version}</version>
                 <type>test-jar</type>
+            </dependency>
+            <dependency>
+                <groupId>com.equbik.dsat</groupId>
+                <artifactId>dsat-processor</artifactId>
+                <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.equbik.dsat</groupId>
@@ -187,6 +192,10 @@
                 <plugin>
                     <artifactId>maven-shade-plugin</artifactId>
                     <version>${shade.version}</version>
+                </plugin>
+                <plugin>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>${dependency.plugin.version}</version>
                 </plugin>
                 <plugin>
                     <artifactId>maven-failsafe-plugin</artifactId>

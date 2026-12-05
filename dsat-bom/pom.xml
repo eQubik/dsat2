@@ -29,6 +29,11 @@
             </dependency>
             <dependency>
                 <groupId>com.equbik.dsat</groupId>
+                <artifactId>dsat-processor</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.equbik.dsat</groupId>
                 <artifactId>dsat-core</artifactId>
                 <version>${project.version}</version>
             </dependency>

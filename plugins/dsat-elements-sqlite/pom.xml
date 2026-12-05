@@ -6,9 +6,9 @@
 
     <parent>
         <groupId>com.equbik.dsat</groupId>
-        <artifactId>dsat-parent</artifactId>
+        <artifactId>dsat-plugins-parent</artifactId>
         <version>0.2.0</version>
-        <relativePath>../../pom.xml</relativePath>
+        <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>dsat-elements-sqlite</artifactId>

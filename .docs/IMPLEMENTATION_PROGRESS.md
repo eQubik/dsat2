@@ -36,13 +36,13 @@ dependency upgrade of section 5.0 item 2 (`mvn clean verify` green).
 - The release pipeline (CI that builds, deploys to GitHub Packages and attaches the `dsat-dist` jar to a release per
   tag) stays deferred to the very end, the user's call. Only `distributionManagement` (GitHub Packages,
   `https://maven.pkg.github.com/eQubik/dsat2`, server id `github`) is configured.
-- Not scheduled (9.1 "later"): the installer CLI (`dsat plugin add ...`), Docker images; and the annotation processor
-  that generates `META-INF/services/...Action` (8.7, "can ship after the first release").
+- Not scheduled (9.1 "later"): the installer CLI (`dsat plugin add ...`), Docker images. (The annotation processor of
+  8.7 now exists: `dsat-processor`, section 5.1 c.)
 - Library jars: a jar in the plugins folder without the `DSAT-API-Version` attribute and service files is rejected
   (the user's choice), so a plug-in that needs a third-party library has to carry it itself (fat jar) or sit in the
   bundle. The thin jars of the real plug-ins (`dsat-executor-restassured` and so on) are NOT usable in the folder as
-  they are: they have no `DSAT-API-Version` manifest entry and their libraries are not in the folder. Proposal 9.1 B
-  (`plugins/dsat-executor-restassured.jar`) therefore describes something that does not work yet.
+  they are (no `DSAT-API-Version` entry, libraries not in the folder); use the self-contained
+  `<artifactId>-<version>-plugin.jar` that the build attaches next to each of them (section 5.1 b).
 - `README.md` still describes the pre-step-6 classes; the proposal's snippets still show groupId `com.equbik`.
 - `LegacyActionContext.service()` still returns `Optional.empty()`; nothing writes to `SuiteContext` automatically.
 - `src/main/resources/scenarios` holds gitignored local data; the experiments code lives in the top-level
@@ -503,12 +503,34 @@ Items 1 and 2 are done; they were independent of the rest.
 - [ ] (a) Release pipeline: CI that builds, deploys to GitHub Packages and attaches the `dsat-dist` jar to a release per
   tag. Deferred to the very end (the user's call). Only `distributionManagement` (server id `github`,
   `https://maven.pkg.github.com/eQubik/dsat2`) exists. Not done on purpose: publishing (credentials), sources/javadoc jars.
-- [ ] (b) Real plug-in jars usable in the `plugins/` folder: the thin jars of `dsat-executor-*` / `dsat-elements-sqlite`
-  have no `DSAT-API-Version` manifest entry, and their libraries are not in the folder. Needs a decision about library
-  jars (the loader rejects a jar without the attribute and service files: fat jar per plug-in, or allow plain library
-  jars). Proposal 9.1 example B (`plugins/dsat-executor-restassured.jar`) does not work until then.
-- [ ] (c) Annotation processor that generates `META-INF/services/...Action` from `@DsatAction` (8.7, "can ship after the
-  first release"). No `Action` service files exist today.
+- [x] (b) Real plug-in jars usable in the `plugins/` folder. DONE (not committed yet). Decision: a fat jar per plug-in
+  (the "library jars are rejected" rule of step 9 stays). New `plugins/pom.xml` (`dsat-plugins-parent`, between
+  `dsat-parent` and the three plug-in modules; the root lists the module `plugins`) runs `maven-shade-plugin` and attaches
+  `<artifactId>-<version>-plugin.jar` next to the thin jar (the thin jar, which `dsat-dist` and Maven users take, is
+  unchanged). The `-plugin` jar has its libraries inside (Selenium, RestAssured + Groovy path engines, sqlite-jdbc), the
+  manifest entries `DSAT-API-Version: ${project.version}` and `Multi-Release`, merged `META-INF/services`, no signature
+  files and no `module-info`; `dsat-api` and `jackson-annotations` are left out (the host always has them).
+  Proof: `PluginFatJarsIT` in `dsat-dist` (4 tests): manifest / service file / no `dsat-api` in each jar; a "lean host"
+  (`target/lean-host`: api, core, cli, Jackson, commons-csv only, copied by `maven-dependency-plugin` 3.8.1, new
+  `dependency.plugin.version`) in a separate JVM with only the RestAssured `-plugin.jar` in the folder runs a real GET
+  against a local HTTP server; all three jars load together. Proposal 9.1 example B now works with
+  `dsat-executor-restassured-<version>-plugin.jar` (the file name has the version and the `-plugin` suffix). Also fixed a
+  stale assertion in `ActionRegistryTest` (18 Selenium actions since `EnterByPIN` was removed).
+  `mvn clean verify` on Java 25: all green (unit tests 229, integration tests 14 -> 18).
+- [x] (c) Annotation processor that generates `META-INF/services/...Action` from `@DsatAction` (8.7). DONE (not
+  committed yet). New module `dsat-processor` (`com.equbik.dsat.processor.DsatActionProcessor`, registered through
+  `META-INF/services/javax.annotation.processing.Processor`; no dependency on `dsat-api`, it works on names; in the
+  root modules, `dependencyManagement` and `dsat-bom`). It writes `META-INF/services/com.equbik.dsat.api.Action`
+  (sorted, binary names such as `com.acme.Holder$Nested`) and keeps entries already in the file (a hand-written one
+  in `src/main/resources`); after deleting an action class run `clean`, or a stale line stays. A bad class is a
+  compile error naming it instead of a `ServiceConfigurationError` at run time: not a class, abstract, not public,
+  non-static inner / local, no public no-arg constructor, does not implement `Action`. Use: add `dsat-processor` with
+  scope `provided` to a plug-in project. On JDK 23+ javac runs class-path processors only with `-proc:full`
+  (Maven `<proc>full</proc>`, as the parent pom already sets). The module compiles with `<proc>none</proc>`.
+  Proof: `DsatActionProcessorTest` (10, compiles source strings with `javax.tools`): sorted and nested names,
+  `ServiceLoader` over the generated file reads the `@DsatAction` metadata, no annotated class means no file, merge
+  with an existing file, each error case, discovery from the class path with `-proc:full`. No built-in plug-in uses it
+  (they register through `ActionProvider`). `mvn clean verify` on Java 25: all green.
 - [ ] (d) Installer CLI (`dsat plugin add ...`) and Docker images (9.1 "later").
 - [ ] (e) Refresh `README.md` (still describes the pre-step-6 classes `DSAT`, `SuiteActionPerform`) and the proposal's
   snippets (groupId `com.equbik` -> `com.equbik.dsat`, `dsat-cli` / `dsat-executor-restassured` coordinates, the plugins

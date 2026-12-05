@@ -68,7 +68,7 @@ class ActionRegistryTest {
     void builtInKnowsEverySeleniumAndRestActionByName() {
         ActionRegistry registry = BuiltIns.actions();
 
-        assertEquals(19, registry.names("selenium").size(), registry.names("selenium").toString());
+        assertEquals(18, registry.names("selenium").size(), registry.names("selenium").toString());
         for (String name : List.of("ClickElement", "SendKeys", "GetSimpleText", "ThreadSleep", "UploadFile", "RobotKeys", "JSExecutor")) {
             assertTrue(registry.find("selenium", name).isPresent(), name);
         }

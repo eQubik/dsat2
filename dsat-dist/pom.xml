@@ -93,6 +93,85 @@
                 </executions>
             </plugin>
             <plugin>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>lean-host-and-plugin-jars</id>
+                        <phase>pre-integration-test</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>com.equbik.dsat</groupId>
+                                    <artifactId>dsat-api</artifactId>
+                                    <version>${project.version}</version>
+                                    <outputDirectory>${project.build.directory}/lean-host</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.equbik.dsat</groupId>
+                                    <artifactId>dsat-core</artifactId>
+                                    <version>${project.version}</version>
+                                    <outputDirectory>${project.build.directory}/lean-host</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.equbik.dsat</groupId>
+                                    <artifactId>dsat-cli</artifactId>
+                                    <version>${project.version}</version>
+                                    <outputDirectory>${project.build.directory}/lean-host</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.fasterxml.jackson.core</groupId>
+                                    <artifactId>jackson-core</artifactId>
+                                    <version>${jackson.version}</version>
+                                    <outputDirectory>${project.build.directory}/lean-host</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.fasterxml.jackson.core</groupId>
+                                    <artifactId>jackson-databind</artifactId>
+                                    <version>${jackson.version}</version>
+                                    <outputDirectory>${project.build.directory}/lean-host</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.fasterxml.jackson.core</groupId>
+                                    <artifactId>jackson-annotations</artifactId>
+                                    <version>${jackson-annotations.version}</version>
+                                    <outputDirectory>${project.build.directory}/lean-host</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.apache.commons</groupId>
+                                    <artifactId>commons-csv</artifactId>
+                                    <version>${csv.version}</version>
+                                    <outputDirectory>${project.build.directory}/lean-host</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.equbik.dsat</groupId>
+                                    <artifactId>dsat-executor-selenium</artifactId>
+                                    <version>${project.version}</version>
+                                    <classifier>plugin</classifier>
+                                    <outputDirectory>${project.build.directory}/plugin-jars</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.equbik.dsat</groupId>
+                                    <artifactId>dsat-executor-restassured</artifactId>
+                                    <version>${project.version}</version>
+                                    <classifier>plugin</classifier>
+                                    <outputDirectory>${project.build.directory}/plugin-jars</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.equbik.dsat</groupId>
+                                    <artifactId>dsat-elements-sqlite</artifactId>
+                                    <version>${project.version}</version>
+                                    <classifier>plugin</classifier>
+                                    <outputDirectory>${project.build.directory}/plugin-jars</outputDirectory>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <executions>
                     <execution>
@@ -103,6 +182,8 @@
                         <configuration>
                             <systemPropertyVariables>
                                 <shaded.jar>${project.build.directory}/${project.build.finalName}.jar</shaded.jar>
+                                <lean.host>${project.build.directory}/lean-host</lean.host>
+                                <plugin.jars>${project.build.directory}/plugin-jars</plugin.jars>
                             </systemPropertyVariables>
                         </configuration>
                     </execution>

@@ -819,7 +819,7 @@ element's text with an expected value, optionally ignoring case.
    Throwing instead of returning `failed(...)` gives the same Failed result (9.5d).
 3. **Register it** (8.7) – one of:
    - the annotation processor generates `META-INF/services/com.equbik.dsat.api.Action`
-     (once it exists);
+     (add `dsat-processor` with scope `provided`; javac on JDK 23+ needs `-proc:full`);
    - one line in that file by hand: `com.mycompany.dsat.VerifyText`;
    - `Dsat.builder().action(VerifyText.class)` in code (3.4), which suits tests.
 4. **Use it** like any built-in action, with a free-form attribute (9.5c):
