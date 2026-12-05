@@ -626,7 +626,7 @@ A user picks the core and only the plug-ins needed. Delivery priorities (decisio
 | 1 | Maven artifacts (`dsat-bom` + core + plug-ins) | step 8 | Java teams; also the base for everything below |
 | 2 | Standard bundle jar (core + CLI + Selenium + RestAssured) | step 8 | People who only edit CSV/JSON |
 | 3 | Bundle + `plugins/` folder | step 9 | Adding own or third-party plug-ins without a build tool |
-| later | Installer CLI, Docker images | not scheduled | Build on 2 and 3 |
+| later | Installer CLI (`dsat plugin add\|list\|remove`), Docker image | built after step 9 (see IMPLEMENTATION_PROGRESS 5.1 d) | Build on 2 and 3 |
 
 What has to be built for each priority:
 

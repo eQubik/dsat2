@@ -140,6 +140,28 @@ class PluginFatJarsIT {
     }
 
     @Test
+    void theInstallerCliFetchesAPluginByAliasFromARepositoryAndTheHostRunsIt() throws Exception {
+        Path source = pluginJar("dsat-executor-restassured");
+        String version;
+        try (JarFile jar = new JarFile(source.toFile())) {
+            version = jar.getManifest().getMainAttributes().getValue("DSAT-API-Version");
+        }
+        Path artifact = dir.resolve("repo/com/equbik/dsat/dsat-executor-restassured/" + version)
+                .resolve("dsat-executor-restassured-" + version + "-plugin.jar");
+        Files.createDirectories(artifact.getParent());
+        Files.copy(source, artifact);
+
+        Run add = run("plugin", "add", "restassured", "--repo", dir.resolve("repo").toString(),
+                "--plugins", plugins.toString());
+        Run scenarioRun = run("--plugins", plugins.toString(), env.toString(), scenario.toString());
+
+        assertEquals(0, add.exitCode(), add.toString());
+        assertTrue(add.out().contains("Installed " + artifact.getFileName()), add.out());
+        assertEquals(0, scenarioRun.exitCode(), scenarioRun.toString());
+        assertEquals(List.of("GET /ping"), requests);
+    }
+
+    @Test
     void allThreePluginJarsLoadTogether() throws Exception {
         drop("dsat-executor-selenium", "dsat-executor-restassured", "dsat-elements-sqlite");
 

@@ -1,0 +1,10 @@
+.git
+.idea
+.docs
+**/target
+out
+results
+experiments
+**/*.iml
+Dockerfile
+docker

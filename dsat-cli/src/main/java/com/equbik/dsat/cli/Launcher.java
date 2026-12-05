@@ -7,6 +7,7 @@ import com.equbik.dsat.core.plugins.CodeSources;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,7 +22,8 @@ public class Launcher {
      * Launcher class to start the app using CMD. Just provide the path to your environment and scenarios.
      * It is a thin main: the arguments go to Dsat.builder(), and the result decides the exit code.
      * Plug-in jars are taken from the folder given with --plugins, else from a plugins folder next to the jar
-     * the launcher runs from (nothing happens when there is none)
+     * the launcher runs from (nothing happens when there is none). "plugin add|list|remove" manages that folder
+     * (PluginCommand)
      */
 
     static final String PLUGINS_OPTION = "--plugins";
@@ -32,7 +34,9 @@ public class Launcher {
             + "  <scenario> is a file or a directory; name the format explicitly with a prefix, e.g. json:scenario.txt"
             + System.lineSeparator()
             + "  --plugins <directory> loads the plug-in jars of that directory; without it a '" + PLUGINS_FOLDER
-            + "' directory next to the jar is used when it exists";
+            + "' directory next to the jar is used when it exists"
+            + System.lineSeparator()
+            + "       java -jar dsat.jar plugin add|list|remove ...   manages the plug-in jars (run it without arguments for help)";
 
     /**
      * The arguments without the options: the plug-ins directory (if given) and the environment with the scenarios.
@@ -66,6 +70,11 @@ public class Launcher {
     public static void main(String[] args) {
         System.setProperty("file.encoding", "UTF-8");
 
+        if (args.length > 0 && args[0].equals(PluginCommand.NAME)) {
+            System.exit(PluginCommand.run(Arrays.copyOfRange(args, 1, args.length),
+                    pluginFolderBesideJar().orElse(null), System.getenv(), System.out, System.err));
+            return;
+        }
         Arguments arguments = Arguments.parse(args);
         if (arguments == null) {
             System.err.println(USAGE);
@@ -96,10 +105,16 @@ public class Launcher {
      * The plugins folder next to the jar this launcher runs from, if it exists.
      **/
     static Optional<Path> defaultPluginDir() {
+        return pluginFolderBesideJar().filter(Files::isDirectory);
+    }
+
+    /**
+     * Where the plugins folder is (or would be) when the launcher runs from a jar; nothing when it does not.
+     **/
+    static Optional<Path> pluginFolderBesideJar() {
         return CodeSources.of(Launcher.class)
                 .filter(Files::isRegularFile)
-                .map(jar -> jar.resolveSibling(PLUGINS_FOLDER))
-                .filter(Files::isDirectory);
+                .map(jar -> jar.resolveSibling(PLUGINS_FOLDER));
     }
 
 }

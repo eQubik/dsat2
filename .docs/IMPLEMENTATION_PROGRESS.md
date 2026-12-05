@@ -36,8 +36,9 @@ dependency upgrade of section 5.0 item 2 (`mvn clean verify` green).
 - The release pipeline (CI that builds, deploys to GitHub Packages and attaches the `dsat-dist` jar to a release per
   tag) stays deferred to the very end, the user's call. Only `distributionManagement` (GitHub Packages,
   `https://maven.pkg.github.com/eQubik/dsat2`, server id `github`) is configured.
-- Not scheduled (9.1 "later"): the installer CLI (`dsat plugin add ...`), Docker images. (The annotation processor of
-  8.7 now exists: `dsat-processor`, section 5.1 c.)
+- The installer CLI (`dsat plugin add|list|remove`) and the Docker image now exist (section 5.1 d); the Docker files
+  have not been built or run yet (no Docker here). The annotation processor of 8.7 exists too: `dsat-processor`,
+  section 5.1 c.
 - Library jars: a jar in the plugins folder without the `DSAT-API-Version` attribute and service files is rejected
   (the user's choice), so a plug-in that needs a third-party library has to carry it itself (fat jar) or sit in the
   bundle. The thin jars of the real plug-ins (`dsat-executor-restassured` and so on) are NOT usable in the folder as
@@ -531,7 +532,46 @@ Items 1 and 2 are done; they were independent of the rest.
   `ServiceLoader` over the generated file reads the `@DsatAction` metadata, no annotated class means no file, merge
   with an existing file, each error case, discovery from the class path with `-proc:full`. No built-in plug-in uses it
   (they register through `ActionProvider`). `mvn clean verify` on Java 25: all green.
-- [ ] (d) Installer CLI (`dsat plugin add ...`) and Docker images (9.1 "later").
+- [x] (d) Installer CLI (`dsat plugin add|list|remove`) and Docker images (9.1 "later"). DONE (not committed yet).
+  - Installer: `PluginInstaller` (`dsat-core`, `core/plugins`) does the work, `PluginCommand` (`dsat-cli`, package
+    private) reads the arguments and prints; `Launcher` hands everything after a first argument `plugin` to it (so an
+    environment file literally named `plugin` is not possible). Usage:
+    `dsat plugin add <plugin>... [--plugins <dir>] [--repo <url|dir>]`, `dsat plugin list [--plugins <dir>]`,
+    `dsat plugin remove <name>... [--plugins <dir>]`. The folder is `--plugins`, else `plugins` next to the jar (created
+    by `add`); not running from a jar needs `--plugins`. Exit 0 done, 1 the operation failed (message on stderr), 2 usage.
+  - `<plugin>` is: an alias (`selenium`, `restassured`, `sqlite` = the self-contained `-plugin` jar of the built-in
+    plug-in at the running dsat-api version), Maven coordinates `group:artifact:version[:classifier]` (resolved against
+    `--repo`, else the `DSAT_PLUGIN_REPO` environment variable, else Maven Central; a repository is an http(s) URL or a
+    local directory such as `~/.m2/repository`), an http(s) / `file:` URL, or a jar on disk. A jar from a repository is
+    checked against its published `.sha1` (a mismatch stops the install; a missing `.sha1` is only reported).
+  - Safety: the jar is downloaded into a hidden staging directory inside the folder, checked alone with the new
+    `PluginDirectory.inspect(file, apiVersion)` (manifest, API version, service files), moved in, then the whole folder is
+    opened once more with the host class loader, which finds a service class declared twice (two jars, or a jar and the
+    bundle). On failure the folder is put back as it was ("Nothing was changed"). Same file name = replaced. Consequence:
+    `plugin add selenium` on the standard bundle is refused ("duplicate DsatPlugin ...SeleniumPlugin"), the bundle already
+    has it; the installer is meant for the plug-ins the bundle lacks and for third-party jars, or for a lean host.
+    `remove` takes a file name (with or without `.jar`) or an artifact id / alias followed by the version; several
+    matches are an error. `list` shows each jar with its API version and services, and `NOT A PLUG-IN: <why>` (exit 1).
+  - Proof: `PluginInstallerTest` (19, `dsat-core`: file / repository directory / http / alias, checksum ok / wrong /
+    missing, not-a-plug-in, wrong API version, duplicate with another jar and with the host, rollback restores the old
+    jar, list, remove), `PluginCommandTest` (8, `dsat-dist`: arguments, exit codes, option / environment precedence),
+    ITs: `PluginsFolderShadedJarIT` (+3: add then run, remove, the bundle refuses a duplicate) and `PluginFatJarsIT` (+1:
+    alias from a Maven-layout repository into a lean host, then a real request). `mvn clean verify` on Java 25: all green
+    (unit tests 266: api 13, processor 10, core 146, restassured 7, dist 90; integration tests 22).
+  - Not done: nothing is published yet, so the default repository (Maven Central) has no DSAT artifacts until the release
+    pipeline (a) exists; use `--repo` meanwhile. No authentication for a private repository (GitHub Packages needs one),
+    no version resolution (`group:artifact` without a version), no transitive dependencies (a plug-in jar must be
+    self-contained anyway), no signature check beyond SHA-1.
+  - Docker: `Dockerfile` in the root (multi-stage: `maven:3.9-eclipse-temurin-25` builds `dsat-dist`, runs on
+    `eclipse-temurin:25-jre` as the non-root user `dsat`; entry point `java -jar /opt/dsat/dsat.jar`, working directory
+    `/work`, `VOLUME /opt/dsat/plugins` which is the folder next to the jar, so mounted or `plugin add`-ed jars are used
+    without an argument), `.dockerignore`, `docker/docker-compose.yml` (a `selenium/standalone-chromium` Grid plus the
+    `dsat` service, volumes `dsat-plugins` and `dsat-results`) and `docker/example/{env.json,scenario.json}` (remote
+    Selenium: `host_name` `http://selenium`, `host_port` `:4444/wd/hub`). The image has no browser, Selenium scenarios use
+    the Grid. NOT VERIFIED: no Docker is installed here, so the image was never built and the compose file never run;
+    only the example files were run through the shaded jar (they plan and reach the point of connecting to the missing
+    Grid) and the tags `maven:3.9-eclipse-temurin-25`, `eclipse-temurin:25-jre`, `selenium/standalone-chromium:latest`
+    were checked to exist on Docker Hub. Try `docker compose -f docker/docker-compose.yml run --rm dsat` once.
 - [ ] (e) Refresh `README.md` (still describes the pre-step-6 classes `DSAT`, `SuiteActionPerform`) and the proposal's
   snippets (groupId `com.equbik` -> `com.equbik.dsat`, `dsat-cli` / `dsat-executor-restassured` coordinates, the plugins
   folder as built in step 9). The docs said Java 21 while the poms targeted 17; the poms now target 25 (5.0 item 1).

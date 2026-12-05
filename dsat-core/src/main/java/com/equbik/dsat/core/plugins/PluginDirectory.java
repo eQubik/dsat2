@@ -112,7 +112,14 @@ public final class PluginDirectory implements AutoCloseable {
         }
     }
 
-    private static List<Path> listJars(Path directory) {
+    /**
+     * Checks one jar alone (manifest, API version, service files) without loading a class.
+     **/
+    public static Jar inspect(Path file, String apiVersion) {
+        return read(file, apiVersion);
+    }
+
+    static List<Path> listJars(Path directory) {
         try (Stream<Path> files = Files.list(directory)) {
             return files.filter(Files::isRegularFile)
                     .filter(file -> file.getFileName().toString().toLowerCase().endsWith(".jar"))

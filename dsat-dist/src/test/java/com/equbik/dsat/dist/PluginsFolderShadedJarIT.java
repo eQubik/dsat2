@@ -199,4 +199,57 @@ class PluginsFolderShadedJarIT {
         assertTrue(run.err().contains(missing.toString()) && run.err().contains("does not exist"), run.err());
     }
 
+    @Test
+    void pluginAddPutsAJarInTheFolderNextToTheJarAndTheNextRunUsesIt() throws Exception {
+        Path bundle = Files.createDirectories(dir.resolve("bundle"));
+        Path jar = Files.copy(shadedJar(), bundle.resolve("dsat.jar"), StandardCopyOption.REPLACE_EXISTING);
+        helloJar(dir);
+
+        Run add = run(jar, "plugin", "add", dir.resolve("my-actions.jar").toString());
+        Run list = run(jar, "plugin", "list");
+        Run scenarioRun = run(jar, env.toString(), scenario.toString());
+
+        assertEquals(0, add.exitCode(), add.toString());
+        assertTrue(add.out().contains("Installed my-actions.jar"), add.out());
+        assertTrue(Files.isRegularFile(bundle.resolve("plugins").resolve("my-actions.jar")));
+        assertEquals(0, list.exitCode(), list.toString());
+        assertTrue(list.out().contains("Action: com.acme.dsat.PluginHello"), list.out());
+        assertEquals(0, scenarioRun.exitCode(), scenarioRun.toString());
+        assertTrue(reports().contains("hello from my-actions.jar"));
+    }
+
+    @Test
+    void pluginRemoveTakesTheJarOutAgain() throws Exception {
+        helloJar(plugins);
+
+        Run remove = run("plugin", "remove", "my-actions", "--plugins", plugins.toString());
+        Run scenarioRun = run("--plugins", plugins.toString(), env.toString(), scenario.toString());
+
+        assertEquals(0, remove.exitCode(), remove.toString());
+        assertEquals(List.of(), listing(plugins));
+        assertEquals(2, scenarioRun.exitCode(), scenarioRun.toString());
+        assertTrue(scenarioRun.err().contains("unknown action 'PluginHello'"), scenarioRun.err());
+    }
+
+    @Test
+    void theBundleRefusesAPluginItAlreadyContains() throws Exception {
+        Path restAssured;
+        try (Stream<Path> files = Files.list(Path.of(System.getProperty("plugin.jars")))) {
+            restAssured = files.filter(file -> file.getFileName().toString().startsWith("dsat-executor-restassured-"))
+                    .findFirst().orElseThrow();
+        }
+
+        Run add = run("plugin", "add", restAssured.toAbsolutePath().toString(), "--plugins", plugins.toString());
+
+        assertEquals(1, add.exitCode(), add.toString());
+        assertTrue(add.err().contains("duplicate DsatPlugin com.equbik.dsat.restassured.RestAssuredPlugin"), add.err());
+        assertEquals(List.of(), listing(plugins));
+    }
+
+    private static List<Path> listing(Path folder) throws IOException {
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.toList();
+        }
+    }
+
 }

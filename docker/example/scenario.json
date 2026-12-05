@@ -1,0 +1,13 @@
+{
+  "description": "Reads the heading of example.org through the Selenium Grid of docker-compose.yml",
+  "name": "docker_example",
+  "executor": { "name": "selenium" },
+  "steps": [
+    {
+      "step_name": "heading",
+      "elements": [
+        { "name": "read_title", "action": "GetSimpleText", "marker": "//h1" }
+      ]
+    }
+  ]
+}

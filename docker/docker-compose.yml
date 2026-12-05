@@ -1,0 +1,33 @@
+# DSAT + a Selenium Grid (standalone Chromium) on one network.
+#   docker compose -f docker/docker-compose.yml run --rm dsat
+# runs docker/example/scenario.json against the grid. Run it from the repository root; the first run builds the image.
+# Plug-ins added with "docker compose -f docker/docker-compose.yml run --rm dsat plugin add <plugin>" stay in the
+# dsat-plugins volume; the reports of a run stay in the dsat-results volume (/work/results).
+
+services:
+  selenium:
+    image: selenium/standalone-chromium:latest
+    shm_size: 2gb
+    healthcheck:
+      test: ["CMD", "/opt/bin/check-grid.sh", "--host", "0.0.0.0", "--port", "4444"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  dsat:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: dsat
+    depends_on:
+      selenium:
+        condition: service_healthy
+    volumes:
+      - ./example:/work/example:ro
+      - dsat-plugins:/opt/dsat/plugins
+      - dsat-results:/work/results
+    command: ["example/env.json", "example/scenario.json"]
+
+volumes:
+  dsat-plugins:
+  dsat-results:
