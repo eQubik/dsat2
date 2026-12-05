@@ -44,7 +44,7 @@ dependency upgrade of section 5.0 item 2 (`mvn clean verify` green).
   bundle. The thin jars of the real plug-ins (`dsat-executor-restassured` and so on) are NOT usable in the folder as
   they are (no `DSAT-API-Version` entry, libraries not in the folder); use the self-contained
   `<artifactId>-<version>-plugin.jar` that the build attaches next to each of them (section 5.1 b).
-- `README.md` still describes the pre-step-6 classes; the proposal's snippets still show groupId `com.equbik`.
+- `README.md` and the proposal's section 9 snippets were refreshed (section 5.1 e).
 - `LegacyActionContext.service()` still returns `Optional.empty()`; nothing writes to `SuiteContext` automatically.
 - `src/main/resources/scenarios` holds gitignored local data; the experiments code lives in the top-level
   `experiments/` directory, outside every module (8.6).
@@ -572,9 +572,21 @@ Items 1 and 2 are done; they were independent of the rest.
     only the example files were run through the shaded jar (they plan and reach the point of connecting to the missing
     Grid) and the tags `maven:3.9-eclipse-temurin-25`, `eclipse-temurin:25-jre`, `selenium/standalone-chromium:latest`
     were checked to exist on Docker Hub. Try `docker compose -f docker/docker-compose.yml run --rm dsat` once.
-- [ ] (e) Refresh `README.md` (still describes the pre-step-6 classes `DSAT`, `SuiteActionPerform`) and the proposal's
-  snippets (groupId `com.equbik` -> `com.equbik.dsat`, `dsat-cli` / `dsat-executor-restassured` coordinates, the plugins
-  folder as built in step 9). The docs said Java 21 while the poms targeted 17; the poms now target 25 (5.0 item 1).
+- [x] (e) Refresh `README.md` and the proposal's snippets. DONE (not committed yet; documentation only, no code or
+  build change, so no test run). `README.md`: the "Getting started" section (it described the deleted `DSAT`,
+  `SuiteActionPerform`, `ScenarioActionPerform`, `StaticVariables.action()` and the missing `Scheme.png`, removed in
+  step 8) was rewritten for the current state: the module table, build (`mvn -DskipTests package`) and run
+  (`java -jar dsat-dist-<version>.jar env.json scenario...`, exit codes 0 / 1 / 2, `results/<suite>.json`), how a run
+  works (`Dsat` builder, scenario and element sources, `ScenarioPlanner`, executors, actions, reporters), plug-ins
+  (Maven with `dsat-api` / `dsat-processor`, the `plugins/` folder, `dsat plugin add|list|remove`) and Docker (with the
+  "never built" caveat of (d)). The intro and the closing paragraphs were left as they were. The scheme picture was
+  dropped (the file no longer exists and it drew the old classes). `MODULAR_ARCHITECTURE_PROPOSAL.md`: the 9.1 Maven
+  snippet uses groupId `com.equbik.dsat`; the 9.1 drop-in layout shows the folder as built (the bundle already holds
+  the built-in plug-ins, folder jars are the self-contained `-plugin.jar` files with `DSAT-API-Version`, `--plugins`,
+  the installer aliases); the 9.1 priority table and 9.5 step 1 mention SQLite and the processor; the 3.1 module tree
+  lists `dsat-processor`; the section 9 intro no longer says "nothing exists yet". Left as history on purpose:
+  section 10 (discussion, e.g. the "gaps" list of 10.3) and the code snippets of sections 3-6 that show the old names.
+  Java: the docs say 25 now (the 21 / 17 mismatch is gone, 5.0 item 1); the README states Java 25.
 
 ### 5.2 Other open points found in the document
 

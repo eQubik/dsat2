@@ -62,7 +62,8 @@ dsat-parent (pom)
 │                             Its test-jar holds the action test helper (decision 9.5e).
 ├── dsat-core                 Engine, `Dsat` builder (3.4), built-in JSON input, CSV elements,
 │                             JSON report. Depends on dsat-api (+ Jackson, commons-csv).
-├── dsat-cli                  Thin main on top of the builder.
+├── dsat-processor            Annotation processor: `@DsatAction` -> `META-INF/services/...Action` (8.7).
+├── dsat-cli                  Thin main on top of the builder; `dsat plugin add|list|remove`.
 ├── dsat-dist                 Standard bundle: core + cli + Selenium + RestAssured as one fat jar.
 └── plugins/
     ├── dsat-executor-selenium      executor + UI actions
@@ -613,9 +614,10 @@ Details confirmed by the author on December 2:
 
 ## 9. Real-world examples (target state)
 
-How the framework would be used once sections 3–6 are implemented. **Nothing below exists
-yet**: artifact names, the `reports` key and the YAML layout are illustrations of this
-proposal. The examples follow the decisions recorded in section 8; nothing is left open there.
+How the framework is used once sections 3–6 are implemented (steps 0–9 and the installer,
+Docker image and annotation processor are built, see `IMPLEMENTATION_PROGRESS.md`; the artifact
+names below are the real ones, groupId `com.equbik.dsat`). Still illustrations of this
+proposal: the YAML / feature-file input and the HTML / Allure / TMS reporters. The examples follow the decisions recorded in section 8; nothing is left open there.
 
 ### 9.1 Getting the framework (decided – priorities)
 
@@ -624,7 +626,7 @@ A user picks the core and only the plug-ins needed. Delivery priorities (decisio
 | Priority | Way | Available after | For whom |
 |---|---|---|---|
 | 1 | Maven artifacts (`dsat-bom` + core + plug-ins) | step 8 | Java teams; also the base for everything below |
-| 2 | Standard bundle jar (core + CLI + Selenium + RestAssured) | step 8 | People who only edit CSV/JSON |
+| 2 | Standard bundle jar (core + CLI + Selenium + RestAssured; SQLite added in step 9) | step 8 | People who only edit CSV/JSON |
 | 3 | Bundle + `plugins/` folder | step 9 | Adding own or third-party plug-ins without a build tool |
 | later | Installer CLI (`dsat plugin add\|list\|remove`), Docker image | built after step 9 (see IMPLEMENTATION_PROGRESS 5.1 d) | Build on 2 and 3 |
 
@@ -653,19 +655,24 @@ The two ways below are the forms of priorities 1 and 2–3.
 
 ```xml
 <dependencies>
-    <dependency><groupId>com.equbik</groupId><artifactId>dsat-cli</artifactId><version>${dsat.version}</version></dependency>
+    <dependency><groupId>com.equbik.dsat</groupId><artifactId>dsat-cli</artifactId><version>${dsat.version}</version></dependency>
     <!-- pick what you need -->
-    <dependency><groupId>com.equbik</groupId><artifactId>dsat-executor-restassured</artifactId><version>${dsat.version}</version></dependency>
+    <dependency><groupId>com.equbik.dsat</groupId><artifactId>dsat-executor-restassured</artifactId><version>${dsat.version}</version></dependency>
 </dependencies>
 ```
 
-**B. Download and drop-in (available after step 9).** No build tool needed:
+**B. Download and drop-in (available after step 9).** No build tool needed. As built: the
+standard bundle `dsat-dist-<version>.jar` already contains Selenium, RestAssured and SQLite, so
+`plugins/` is for third-party jars, or for a lean host (core + cli only) that gets exactly the
+plug-ins it needs. A jar in the folder must be self-contained and carry the `DSAT-API-Version`
+manifest attribute; the build attaches such a `<artifactId>-<version>-plugin.jar` to every
+built-in plug-in, and `dsat plugin add` (aliases `selenium`, `restassured`, `sqlite`) installs it:
 
 ```
 dsat/
-├── dsat.jar                      core + cli (JSON input, CSV elements, JSON report)
-└── plugins/
-    └── dsat-executor-restassured.jar
+├── dsat.jar                      core + cli (JSON input, CSV elements, JSON report); the bundle adds the built-in plug-ins
+└── plugins/                      next to the jar, or --plugins <dir>
+    └── dsat-executor-restassured-<version>-plugin.jar
 ```
 
 In both cases the run command stays what it is today:
@@ -795,7 +802,8 @@ element's text with an expected value, optionally ignoring case.
    - *Maven project (priority 1):* the user's own project depends on `dsat-bom`, core and
      `dsat-executor-selenium` and has its own test or main to run scenarios.
    - *Bundle + `plugins/` (priority 3):* a small project with `dsat-api` and
-     `dsat-executor-selenium` in `provided` scope that builds one thin jar for the folder.
+     `dsat-executor-selenium` in `provided` scope (plus `dsat-processor`, 8.7) that builds a
+     self-contained jar with the `DSAT-API-Version` manifest attribute for the folder.
 2. **Write the action.** One class, no provider, no plug-in class:
 
    ```java

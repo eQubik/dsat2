@@ -5,32 +5,58 @@ DSAT is a toolkit that facilitates an approach to test automation development by
 Since the initial release (https://github.com/Emilvasily/dsat), which was more like a preview of the complete version, I've been actively involved in developing and enhancing DSAT. It was hard to imagine how much interesting and helpful functionality I could serve into a single tool. Now, I have a development plan, and I intend to regularly add new features that expand its capabilities. Soon, I will add support for Playwright, and Appium and WireMock are also on the roadmap. Additionally, my main priority at the moment is to make it easy to integrate into your CI. Being in the process of development, I improve the quality of the code day by day, mastering the features of Java (I've made a lot of progress while working on DSAT), and I look forward to your suggestions on this part.
 ## Getting started
 
-Before getting started, I want to mention that at this moment, if you decide to use DSAT on a daily basis, it may require manual configurations and some adaptation from you. Of course, it already has basic functionality (such as Click, SendKeys, etc. - see the StaticVariables.action() method) for Selenium tests and for RestAssured tests (GET, POST, etc.), but if you need something specific, you'll need to directly add/edit/delete existing parts of the code. I will make it much more flexible and scalable as soon as I can :)
+DSAT is a multi-module Maven project (Java 25, groupId `com.equbik.dsat`). The core only knows how to read scenarios and elements, plan a run and write a report; everything that touches a technology (Selenium, RestAssured, SQLite) is a plug-in found through `ServiceLoader`.
 
-1. Clone the repository if you haven't cloned it yet.
-2. Open the project in your favorite IDE and configure the dependencies to download.
-3. Inside the com.equbik package, you can find two classes: Launcher and DSAT. The first one was created as an entry point, allowing you to initiate the tests from the command line. You can configure it to start in other ways (in another fork, I use API calls to start the suite), so navigate to the DSAT class. 
+| Module | What it is |
+|---|---|
+| `dsat-api` | The contracts plug-ins are built against: `Action`, `@DsatAction`, `DsatPlugin`, `ExecutorPlugin`, `ElementSourcePlugin`, `ScenarioSourcePlugin`, `ReporterPlugin`, `Element`, `ActionResult`. |
+| `dsat-core` | The engine and the `com.equbik.dsat.Dsat` builder; JSON scenarios, CSV elements, the JSON report, the `plugins/` folder loader and the plug-in installer. |
+| `dsat-cli` | `com.equbik.dsat.cli.Launcher`, a thin `main`. |
+| `plugins/dsat-executor-selenium`, `plugins/dsat-executor-restassured`, `plugins/dsat-elements-sqlite` | The built-in plug-ins (executor and its actions, or an element source). |
+| `dsat-processor` | Annotation processor: generates `META-INF/services/com.equbik.dsat.api.Action` from `@DsatAction`. |
+| `dsat-dist` | The standard bundle: core, CLI and the three plug-ins as one executable jar. |
+| `dsat-bom` | Aligns the versions of all DSAT artifacts. |
 
-![Alt text](src/main/resources/Scheme.png?raw=true "Scheme")
+### Build and run
 
-**DSAT** is the main class of the framework. It creates an instance of the SuiteActionPerform class, which provides us with the parsed Scenarios, Adapter implementation, Executors map, and Environment config. It also creates a Suite results class and generates JSON output.
+1. Clone the repository and build the bundle: `mvn -DskipTests package`. The jar is `dsat-dist/target/dsat-dist-<version>.jar`.
+2. Run a suite: an environment file, then one or more scenarios (a file or a directory; name the format with a prefix if the extension is unusual, e.g. `json:scenario.txt`):
 
-**SuiteActionPerform**\
-It's used to parse the environment config and scenarios. It provides us with an Environment instance, the Executors map (where the key is the name of the executor, e.g., selenium.local), an AdapterConfig implementation, and the list of Scenarios in the Suite.
+```bash
+java -jar dsat-dist-<version>.jar env.json scenario_api.json [scenario_ui.json ...]
+```
 
-When the **DSAT** instance is created, we have an Environment instance, executors map, and Scenario - Adapter map, which contains Scenarios and their Elements as its Entry. So, when the `performSuite()` method is called, it will create a ScenarioActionPerform instance to perform each scenario (only one at once at this moment).
+The exit code is `0` when everything passed, `1` when any action failed and `2` for bad arguments or an invalid configuration. A run writes `results/<suite>.json` into the working directory (see `reports` in the environment file to change that).
 
-**ScenarioActionPerform**\
-It prepares steps for execution by creating a steps list. For each step, it creates a new StepActionPerform instance and provides it with its steps and variables. It also creates an Execution implementation according to the provided Executor (Selenium and RestAssured at the moment). Additionally, it can perform `postJobs()`, such as closing the browser.
+A complete example (environment, scenarios and `elements.csv` for Selenium and RestAssured) is in `dsat-core/src/test/resources/example/`, and a Selenium Grid example in `docker/example/`.
 
-**StepActionPerform**\
-It configures each element (if needed) depending on its actionType and provided variables before execution.
+### How a run works
 
-**ElementActionPerform**\
-It's used to invoke the necessary Action's `takeAction()` method depending on the Execution implementation.
+- **`Dsat`** (`dsat-core`) is the one entry point: `Dsat.builder().env("env.json").scenarios("scenario.json").build().run()` returns a `RunResult` (with `exitCode()`). The CLI does exactly that. The builder also accepts plug-ins, actions and listeners in code (`plugin(..)`, `action(..)`, `listener(..)`) and a plug-in folder (`pluginDir(..)`).
+- **Scenario source** reads the scenario files into a canonical `ScenarioDefinition` (the built-in one reads JSON). **Element source** loads the elements those scenarios name (CSV, or SQLite from the SQLite plug-in), chosen by `adapter` in the environment file.
+- **`ScenarioPlanner`** resolves every step's elements, binds the executor and the actions and validates everything before anything runs, so a missing action, executor or element stops the run with a message instead of failing half-way.
+- **Executor** plug-in (`selenium`, `restassured`) opens a session per scenario and closes it at the end. An **`Action`** (`ClickElement`, `SendKeys`, `GETRequest`, ...) is looked up by executor and name from the `action_type` of an element and performed in the scenario's session.
+- **Reporter** plug-ins receive the results; the built-in `json` reporter writes `results/<suite>.json`.
 
-4. You can start the Suite by providing an environment JSON config and Scenarios you want to test. Examples will be provided separately, and I will share the link here.
-5. If you call DSAT's `getSuiteResult()` method, execution will generate "results" folder where you will find the JSON file represents the result of the Suite execution.
+Scenarios run one after another for now.
+
+### Plug-ins
+
+- **Maven**: a plug-in project depends on `dsat-api` (scope `provided`) and, for a single action, adds `dsat-processor` (scope `provided`) and annotates the class with `@DsatAction(executor = "...", name = "...")`; the processor writes the service file. Import `dsat-bom` to keep the versions aligned.
+- **Drop-in folder**: a jar placed in a `plugins` folder next to `dsat.jar` (or given with `--plugins <dir>`) is loaded at start-up, which prints the plug-ins it found. A plug-in jar must be self-contained and declare the `DSAT-API-Version` manifest attribute; the build attaches such a `<artifactId>-<version>-plugin.jar` to every built-in plug-in.
+- **Installer**: `java -jar dsat.jar plugin add|list|remove ...` manages that folder. `add` takes an alias (`selenium`, `restassured`, `sqlite`), Maven coordinates `group:artifact:version[:classifier]` (from `--repo <url|dir>`, the `DSAT_PLUGIN_REPO` variable or Maven Central), a URL or a jar on disk, and checks the jar before installing it. The standard bundle already contains the built-in plug-ins, so the installer is for third-party jars and for a lean host.
+
+### Docker
+
+`Dockerfile` builds the bundle into an image (non-root user, plug-ins volume at `/opt/dsat/plugins`, working directory `/work`); `docker/docker-compose.yml` starts it together with a Selenium Grid (the image has no browser):
+
+```bash
+docker build -t dsat .
+docker run --rm -v "$PWD/tests:/work/tests" dsat tests/env.json tests/scenario.json
+docker compose -f docker/docker-compose.yml run --rm dsat
+```
+
+The image and the compose file have not been verified on a machine with Docker yet.
 
 Due to the high workload, writing a comprehensive documentation takes me a long time. I'm also working on a series of video tutorials to make it easier for you to start working with the DSAT.
 So, please stay connected and don't forget to follow me:
