@@ -15,7 +15,6 @@ import java.util.function.Supplier;
 
 /**
  * Emil Vasilyev
- * emilvasily@gmail.com
  * https://www.linkedin.com/in/emilvas/
  **/
 

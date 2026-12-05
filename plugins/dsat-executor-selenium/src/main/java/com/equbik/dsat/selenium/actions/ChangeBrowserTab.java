@@ -17,7 +17,6 @@ import java.util.Set;
 
 /**
  * Emil Vasilyev
- * emilvasily@gmail.com
  * https://www.linkedin.com/in/emilvas/
  **/
 

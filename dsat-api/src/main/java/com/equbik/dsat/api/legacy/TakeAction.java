@@ -4,7 +4,6 @@ import com.equbik.dsat.api.results.ActionResult;
 
 /**
  * Emil Vasilyev
- * emilvasily@gmail.com
  * https://www.linkedin.com/in/emilvas/
  **/
 

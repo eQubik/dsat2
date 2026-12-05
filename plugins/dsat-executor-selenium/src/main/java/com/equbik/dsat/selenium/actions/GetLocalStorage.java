@@ -10,11 +10,8 @@ import com.equbik.dsat.api.Element;
 import com.equbik.dsat.api.results.ActionResult;
 import com.equbik.dsat.api.legacy.StatusMessage;
 import com.equbik.dsat.api.Status;
+import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
-import org.openqa.selenium.html5.LocalStorage;
-import org.openqa.selenium.remote.RemoteExecuteMethod;
-import org.openqa.selenium.remote.RemoteWebDriver;
-import org.openqa.selenium.remote.html5.RemoteWebStorage;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
 import java.util.HashMap;
@@ -22,7 +19,6 @@ import java.util.Map;
 
 /**
  * Emil Vasilyev
- * emilvasily@gmail.com
  * https://www.linkedin.com/in/emilvas/
  **/
 
@@ -49,10 +45,9 @@ public class GetLocalStorage implements TakeAction {
         ActionResult result = new ActionResult();
         StatusMessage statusMessage;
         try {
-            RemoteExecuteMethod executeMethod = new RemoteExecuteMethod((RemoteWebDriver) driver);
-            RemoteWebStorage webStorage = new RemoteWebStorage(executeMethod);
-            LocalStorage local = webStorage.getLocalStorage();
-            context.put(ElementData.key(element.getId(), ElementData.VALUE), local.getItem(element.getMarker()));
+            Object value = ((JavascriptExecutor) driver)
+                    .executeScript("return window.localStorage.getItem(arguments[0]);", element.getMarker());
+            context.put(ElementData.key(element.getId(), ElementData.VALUE), (String) value);
             statusMessage = new StatusMessage(Status.Success, element, this.getClass().getSimpleName());
             return result.additional(Status.Success, statusMessage.getStatusMessage().trim(), content());
         } catch (Exception e) {

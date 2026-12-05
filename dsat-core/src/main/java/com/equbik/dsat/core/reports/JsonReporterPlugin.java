@@ -6,7 +6,6 @@ import com.equbik.dsat.api.RunListener;
 
 /**
  * Emil Vasilyev
- * emilvasily@gmail.com
  * https://www.linkedin.com/in/emilvas/
  **/
 

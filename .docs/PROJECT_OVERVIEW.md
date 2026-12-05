@@ -674,14 +674,14 @@ Notes:
 
 ## 📊 Technology Stack
 
-- **Language:** Java 17
+- **Language:** Java 25 (was 17 when this overview was written)
 - **Build:** Maven, `maven-assembly-plugin` (fat jar, main class `com.equbik.Launcher`)
-- **UI:** Selenium 4.18.1
-- **API:** RestAssured 5.4.0
-- **JSON:** Jackson 2.17.0
-- **CSV:** Apache Commons CSV 1.10.0
-- **DB:** sqlite-jdbc 3.45.1.0
-- **Boilerplate:** Lombok 1.18.30
+- **UI:** Selenium 4.54.0 (was 4.18.1)
+- **API:** RestAssured 7.0.0 (was 5.4.0)
+- **JSON:** Jackson 2.23.0 (was 2.17.0)
+- **CSV:** Apache Commons CSV 1.14.1 (was 1.10.0)
+- **DB:** sqlite-jdbc 3.54.1.0 (was 3.45.1.0)
+- **Boilerplate:** Lombok 1.18.48 (was 1.18.30)
 - **Logging:** `java.util.logging`
 
 To add: JUnit 5, WireMock (tests). Optional later: SLF4J/Logback, Allure.

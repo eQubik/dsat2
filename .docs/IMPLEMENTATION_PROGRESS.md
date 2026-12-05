@@ -24,9 +24,10 @@ over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OV
 
 `mvn test` (from the repository root, the parent): 229 unit tests, all green (api 13, core 127, restassured 7, dist 82),
 and `mvn verify` adds 14 integration tests on the shaded jar (`ShadedJarIT` 5, `PluginsFolderShadedJarIT` 9). Maven is
-not on PATH here:
-`C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd` (3.8.1).
-JDK 17; the poms target 17 although the docs say Java 21.
+not on PATH here: `C:\Users\Emil\.m2\apache-maven-3.9.16\bin\mvn.cmd` (3.9.16; the IntelliJ-bundled 3.8.1 is no longer
+used), with `JAVA_HOME=C:\Users\Emil\.jdks\temurin-25.0.5.1` (Temurin 25 LTS). The poms target Java 25
+(`maven.compiler.release`), see section 5.0 item 1. The test counts above are unchanged on Java 25 and after the
+dependency upgrade of section 5.0 item 2 (`mvn clean verify` green).
 
 ## 2. Remaining
 
@@ -128,7 +129,7 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 
 ## 1e. Step 8 details (commit `3e4c96e`, made by the user from the working tree)
 
-- Layout (groupId `com.equbik.dsat`, version `0.2.0`, Java 17):
+- Layout (groupId `com.equbik.dsat`, version `0.2.0`, Java 17 when this step was made, Java 25 since section 5.0 item 1):
   `pom.xml` (`dsat-parent`, aggregator; third-party and sibling versions in `dependencyManagement`; plug-in versions in
   `pluginManagement`) · `dsat-bom` (no parent on purpose, so a user can import it; version kept in step by hand or
   `mvn versions:set`; lists api, api test-jar, core, cli, both executors, sqlite, dist) · `dsat-api` · `dsat-core` ·
@@ -439,7 +440,7 @@ annotation processor for META-INF/services/...Action (8.7); (d) installer CLI / 
 refresh README.md and the proposal's snippets (groupId com.equbik.dsat, the plugins folder as built).
 Whatever is chosen: compiling sub-steps, `mvn test` after each, `mvn clean verify` at the end.
 
-Rules: Maven is at C:\Program Files\JetBrains\IntelliJ IDEA 2022.1.2\plugins\maven\lib\maven3\bin\mvn.cmd (not on PATH),
+Rules: Maven is at C:\Users\Emil\.m2\apache-maven-3.9.16\bin\mvn.cmd (not on PATH; JAVA_HOME=C:\Users\Emil\.jdks\temurin-25.0.5.1, Java 25),
 run from the repository root; the test count must not drop (229 unit tests: api 13, core 127, restassured 7, dist 82,
 plus 14 integration tests). Keep the build rules: dsat-core and dsat-api free of Selenium, RestAssured and sqlite-jdbc
 (Maven Enforcer), plug-ins depend on dsat-api only, every META-INF/services file merged in the shaded jar. One commit per
@@ -448,3 +449,93 @@ commit (`git add <paths>; git commit -- <paths>`) so that nothing the user chang
 and create tools, keep CRLF. Do not touch experiments/ (decision 8.6). Do not create markdown files except updating
 .docs\IMPLEMENTATION_PROGRESS.md. Ask me before deviating from the doc and about what the doc leaves open.
 ```
+
+## 5. Pending items (to walk through one by one)
+
+Collected from the continuation prompt (section 4), section 2 "Remaining", the judgment-call lists and the notes.
+Nothing here is a step of the proposal; the user picks the order, nothing is started on its own.
+
+### 5.0 Do first (the user's order, before everything below)
+
+- [x] 1. Upgrade to the latest Java. DONE (not committed yet; tests deliberately not run, dependencies untouched except
+  Lombok). Decisions: target Java 25 (latest LTS; Java 27 is the newest feature release), chosen by the user over 21
+  and 27. Changes in the parent `pom.xml`: `maven.compiler.source/target` 17 replaced by `maven.compiler.release` 25;
+  `maven-compiler-plugin` pinned to 3.15.0 (property `compiler.plugin.version`, was unpinned, i.e. the Maven default)
+  with `<proc>full</proc>`, because since JDK 23 javac no longer runs annotation processors found on the classpath by
+  default (Lombok produced "cannot find symbol getX()" errors without it); Lombok 1.18.30 -> 1.18.48, the one
+  dependency change, because Lombok 1.18.30 cannot run on javac newer than 21. No Enforcer `requireJavaVersion` exists.
+  Tooling: JDK Temurin 25.0.5.1 installed to `C:\Users\Emil\.jdks\temurin-25.0.5.1` (JDK 17 and 23 left in place);
+  Maven 3.9.16 unpacked to `C:\Users\Emil\.m2\apache-maven-3.9.16` (the IntelliJ-bundled 3.8.1 is too old). Checked:
+  `mvn -DskipTests -DskipITs clean package` is green for all 9 modules incl. the shaded `dsat-dist` jar (shade 3.5.0
+  copes with the class files, version 69). NOT checked: unit / integration tests on 25 (`PluginJars` jars at test
+  time, `ShadedJarIT`, `PluginsFolderShadedJarIT`), Selenium / RestAssured / Groovy at runtime on 25, surefire / failsafe
+  3.2.5 and byte-buddy 1.14.9 (Mockito-like agents) on 25: do that with item 2. Leftovers: set the project SDK and
+  language level to 25 in IntelliJ and point its Maven at 3.9.16 (IDE settings, not in the repo); a harmless
+  `sun.misc.Unsafe` warning from Lombok is printed during compilation; README does not state a Java version.
+  (Update: item 2 ran the full test suite on Java 25, all green, so the "NOT checked" part is now covered, except
+  the live-browser / live-HTTP runtime of Selenium and RestAssured, which no test exercises.)
+- [x] 2. Upgrade all dependencies to the latest versions. DONE (not committed yet). Four sub-steps, each followed by
+  `mvn clean verify` on Java 25 (229 unit tests: api 13, core 127, restassured 7, dist 82, plus 14 integration tests,
+  counts unchanged; Enforcer bans and `ShadedJarIT` / `PluginsFolderShadedJarIT` green each time). Versions, all in
+  the parent `pom.xml` (`dsat-bom` holds only the `com.equbik.dsat` artifacts, there was nothing to bring in step):
+  - Plug-ins: surefire / failsafe 3.2.5 -> 3.6.1, enforcer 3.4.1 -> 3.7.0, shade 3.5.0 -> 3.6.2, jar 3.3.0 -> 3.5.1,
+    compiler 3.15.0 -> 3.16.0; clean 3.5.0, resources 3.5.0, install 3.2.0, deploy 3.2.0 are now pinned in
+    `pluginManagement` (they were the unpinned Maven defaults). The 4.0.0-beta plug-ins were not taken (pre-release).
+  - Test library: JUnit 5.10.2 -> 6.1.3 (new major, no code change needed).
+  - Runtime: Jackson 2.17.0 -> 2.23.0 (still the 2.x line; Jackson 3 `tools.jackson` is a package / API migration, not
+    done; `jackson-annotations` has its own version, 2.23, new property `jackson-annotations.version`), commons-csv
+    1.10.0 -> 1.14.1, sqlite-jdbc 3.45.1.0 -> 3.54.1.0, Lombok 1.18.48 (already latest from item 1).
+  - RestAssured 5.4.0 -> 7.0.0: in 7 the Groovy path engines are optional and `jsonPath()` failed to compile, so
+    `dsat-executor-restassured` now declares `io.restassured:json-path-gpath` and `xml-path-gpath` (managed with
+    `rest-assured.version`). The default HTTP client is now the JDK one (`http-client-jdk`, runtime), not Apache
+    HttpClient, so the shaded jar no longer carries httpclient / httpcore for RestAssured.
+  - Selenium 4.18.1 -> 4.54.0: `org.openqa.selenium.html5` / `remote.html5` (`LocalStorage`, `RemoteWebStorage`) are
+    gone, so `GetLocalStorage` now reads `window.localStorage.getItem(<marker>)` through `JavascriptExecutor` (same
+    result: the String value, null when the key is missing). Not run against a real browser.
+  Not verified by any test: real HTTP calls on RestAssured 7 (JDK client, new request defaults) and a real browser on
+  Selenium 4.54; a manual smoke run of a scenario is advisable. Harmless JVM warnings during the build: Lombok's
+  `sun.misc.Unsafe` and a restricted-native-access notice (add `--enable-native-access=ALL-UNNAMED` later if wanted).
+
+Items 1 and 2 are done; they were independent of the rest.
+
+### 5.1 Candidates named in the prompt
+
+- [ ] (a) Release pipeline: CI that builds, deploys to GitHub Packages and attaches the `dsat-dist` jar to a release per
+  tag. Deferred to the very end (the user's call). Only `distributionManagement` (server id `github`,
+  `https://maven.pkg.github.com/eQubik/dsat2`) exists. Not done on purpose: publishing (credentials), sources/javadoc jars.
+- [ ] (b) Real plug-in jars usable in the `plugins/` folder: the thin jars of `dsat-executor-*` / `dsat-elements-sqlite`
+  have no `DSAT-API-Version` manifest entry, and their libraries are not in the folder. Needs a decision about library
+  jars (the loader rejects a jar without the attribute and service files: fat jar per plug-in, or allow plain library
+  jars). Proposal 9.1 example B (`plugins/dsat-executor-restassured.jar`) does not work until then.
+- [ ] (c) Annotation processor that generates `META-INF/services/...Action` from `@DsatAction` (8.7, "can ship after the
+  first release"). No `Action` service files exist today.
+- [ ] (d) Installer CLI (`dsat plugin add ...`) and Docker images (9.1 "later").
+- [ ] (e) Refresh `README.md` (still describes the pre-step-6 classes `DSAT`, `SuiteActionPerform`) and the proposal's
+  snippets (groupId `com.equbik` -> `com.equbik.dsat`, `dsat-cli` / `dsat-executor-restassured` coordinates, the plugins
+  folder as built in step 9). The docs said Java 21 while the poms targeted 17; the poms now target 25 (5.0 item 1).
+
+### 5.2 Other open points found in the document
+
+- [ ] `LegacyActionContext.service()` returns `Optional.empty()`; nothing writes to `SuiteContext` automatically
+  (sharing across scenarios must go through `scenario.suite()`).
+- [ ] The gitignored local data under `src/main/resources/scenarios` still uses numeric action codes and needs a
+  one-time conversion to action names.
+- [ ] Scenario fields `dependsOn` / `tags` are read but not handled.
+- [ ] Reports: no duration per step/scenario/suite, no per-step events; only the `json` reporter ships.
+- [ ] 9.5d: a throwing action is still turned into `ElementActionException` at element level (the scenario ends at that
+  element) instead of "any exception into a Failed result".
+- [ ] Qualified action names (`selenium:X`) are not implemented.
+- [ ] SQLite element source does not read `attributes` (only the CSV column is specified).
+- [ ] CSV-loaded elements have `relatedElement == ""` (not null), so the `relatedElement == null` rules never fire for CSV
+  data (pre-existing bug 3.2 #3, left on purpose).
+- [ ] A directory scenario input is non-recursive, so an `env.json` in the same directory is read as a scenario; no
+  multi-scenario JSON arrays (one file = one scenario).
+- [ ] Not done on purpose in step 8, may be revisited: an ArchUnit test (Enforcer was chosen), a separate `dsat-it` module
+  (integration tests live in `dsat-dist`), the CLI has no version flag.
+- [ ] Judgment calls of steps 4, 6, 7 and 8 (sections 1a, 1c, 1d, 1e) are marked "check them" and are not yet confirmed
+  by the user; the proposal's note that 9.1 lists only Selenium and RestAssured in the bundle differs from the decision
+  to add SQLite (1f).
+- [ ] Housekeeping: `experiments/` stays untouched (8.6).
+
+Rules for whichever item is taken: compiling sub-steps, `mvn test` after each (229 unit tests must not drop), `mvn clean
+verify` at the end (14 integration tests), one pathspec commit per piece of work with the Co-authored-by trailer.

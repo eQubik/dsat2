@@ -11,7 +11,6 @@ import io.restassured.specification.RequestSpecification;
 
 /**
  * Emil Vasilyev
- * emilvasily@gmail.com
  * https://www.linkedin.com/in/emilvas/
  **/
 

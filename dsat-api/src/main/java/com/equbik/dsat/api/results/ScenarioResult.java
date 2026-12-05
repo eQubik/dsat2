@@ -8,7 +8,6 @@ import java.util.LinkedList;
 
 /**
  * Emil Vasilyev
- * emilvasily@gmail.com
  * https://www.linkedin.com/in/emilvas/
  **/
 
