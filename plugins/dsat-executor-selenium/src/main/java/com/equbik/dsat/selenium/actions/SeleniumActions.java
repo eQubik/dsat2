@@ -34,7 +34,6 @@ public class SeleniumActions implements ActionProvider {
         add(ClickStaleElement.class);
         add(ClickTab.class);
         add(DefaultFrame.class);
-        add(EnterByPIN.class);
         add(FocusAndClick.class);
         add(GetLocalStorage.class);
         add(GetSimpleText.class);

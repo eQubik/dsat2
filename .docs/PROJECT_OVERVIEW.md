@@ -102,7 +102,7 @@ DSAT (orchestrator)
 #### 9. Action classes
 All implement `TakeAction.takeAction()` and return an `ActionResult`.
 
-**Selenium** (`behavior/selenium`): `ClickElement`, `SendKeys`, `GetSimpleText`, `ClickEnter`, `FocusAndClick`, `EnterByPIN`, `ThreadSleep`, `IframeSwitch`, `DefaultFrame`, `ClickTab`, `UploadFile`, `SetCurrentWindow`, `ChangeBrowserTab`, `ClickJS`, `JSExecutor`, `GetLocalStorage`, `RobotKeys`, `RobotEnter`, `ClickStaleElement`
+**Selenium** (`behavior/selenium`): `ClickElement`, `SendKeys`, `GetSimpleText`, `ClickEnter`, `FocusAndClick`, `ThreadSleep`, `IframeSwitch`, `DefaultFrame`, `ClickTab`, `UploadFile`, `SetCurrentWindow`, `ChangeBrowserTab`, `ClickJS`, `JSExecutor`, `GetLocalStorage`, `RobotKeys`, `RobotEnter`, `ClickStaleElement`
 
 Helpers (`behavior/selenium/advanced`): `AWebElement` (applies `GlobalHighlight` and `GlobalSleep` before each action)
 
@@ -264,7 +264,7 @@ Source of truth: `StaticVariables.action(int)`.
 | 3 | GetSimpleText | 15 | ChangeBrowserTab |
 | 4 | ClickEnter | 16 | ClickJS |
 | 5 | FocusAndClick | 17 | JSExecutor |
-| 6 | EnterByPIN | 23 | GetLocalStorage |
+| 23 | GetLocalStorage |
 | 7 | GetSimpleText (marker substitution) | 25 | RobotKeys |
 | 8 | ThreadSleep | 26 | RobotEnter |
 | 9 | IframeSwitch | 27 | ClickStaleElement |
@@ -528,7 +528,7 @@ JUnit 5 for `JSONParser`, both adapters, `ElementsPerStep`, substitution and the
 
 | Area | Today | Proposal | Benefit |
 |---|---|---|---|
-| Fixed sleeps | `sleep.sec` pauses before every action; `EnterByPIN` sleeps 10 s | Prefer explicit waits; keep global sleep as a debug-only option | Usually the largest run-time saving |
+| Fixed sleeps | `sleep.sec` pauses before every action; | Prefer explicit waits; keep global sleep as a debug-only option | Usually the largest run-time saving |
 | Driver setup | Explicit `driver`/`chromium` paths | Make both optional and let Selenium Manager (built into Selenium 4.6+) resolve them | Removes machine-specific paths; unblocks CI/Docker |
 | Element loading | Whole CSV/table re-read per scenario; linear scan per element name | Load once per suite, index by `(scenario, step, name)` | Scales with element count |
 | Action map | `HashMap` rebuilt on every `action()` call | Static registry (see 0.1) | Minor, but free |
