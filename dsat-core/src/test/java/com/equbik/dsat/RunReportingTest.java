@@ -139,7 +139,7 @@ class RunReportingTest {
             Element element = new Element();
             element.setName("e" + i);
             element.setMarker("m");
-            element.setValue("$V");
+            element.setValue("BadRef".equals(actions[i]) ? "${ref:nodot}" : "$V");
             element.setActionType(actions[i]);
             elements.add(new InlineElement(element));
         }
@@ -151,6 +151,8 @@ class RunReportingTest {
     private Dsat.Builder builder(StubPlugin plugin, String reports) throws IOException {
         return Dsat.builder().discovery(false).plugin(plugin)
                 .action("stub", "Ok", ctx -> ActionResult.success())
+                // Its element has a placeholder that does not substitute: the scenario is aborted before it runs
+                .action("stub", "BadRef", ctx -> ActionResult.success())
                 .action("stub", "Fail", ctx -> ActionResult.failed("it failed"))
                 .action("stub", "Throw", ctx -> {
                     throw new IllegalArgumentException("it threw");
@@ -216,7 +218,7 @@ class RunReportingTest {
         FullRecorder recorder = new FullRecorder();
 
         RunResult result = builder(new StubPlugin(false), "[]").listener(recorder)
-                .scenario(scenario("one", "s", "Ok", "Throw", "Ok")).build().run();
+                .scenario(scenario("one", "s", "Ok", "BadRef", "Ok")).build().run();
 
         assertEquals(List.of(
                 "suiteStarted [one]",
@@ -327,11 +329,57 @@ class RunReportingTest {
     }
 
     @Test
-    void aScenarioThatThrowsIsReportedAsFailedAndTheNextOneStillRuns() throws IOException {
-        Recorder recorder = new Recorder();
+    void aThrowingActionIsAFailedResultLikeAReturnedOneAndTheRestIsSkipped() throws IOException {
+        FullRecorder recorder = new FullRecorder();
 
         RunResult result = builder(new StubPlugin(false), "[]").listener(recorder)
                 .scenario(scenario("one", "s", "Ok", "Throw", "Ok"))
+                .scenario(scenario("two", "s", "Ok")).build().run();
+
+        assertEquals(Status.Failed, result.status());
+        assertEquals(1, result.exitCode());
+        assertEquals(List.of("suiteStarted [one, two]",
+                "scenarioStarted one",
+                "stepStarted one/st",
+                "actionFinished e0 Success",
+                "actionFinished e1 Failed",
+                "actionFinished e2 Skipped",
+                "stepFinished st Failed",
+                "scenarioFinished one Failed",
+                "scenarioStarted two",
+                "stepStarted two/st",
+                "actionFinished e0 Success",
+                "stepFinished st Success",
+                "scenarioFinished two Success",
+                "suiteFinished Failed"), recorder.events);
+        List<com.equbik.dsat.api.results.ActionResult> actions =
+                result.scenarioResults().get(0).getStepResultsList().get(0).getActionResultsList();
+        assertEquals(3, actions.size());
+        assertEquals(Status.Failed, actions.get(1).getStatus());
+        assertEquals("it threw", actions.get(1).getExecutionContent().get("actionInfo"));
+        assertEquals("java.lang.IllegalArgumentException", actions.get(1).getExecutionContent().get("exception"));
+        assertEquals(Status.Skipped, actions.get(2).getStatus());
+    }
+
+    @Test
+    void aThrowingActionWithoutAMessageIsNamedByItsClass() throws IOException {
+        RunResult result = Dsat.builder().discovery(false).plugin(new StubPlugin(false))
+                .action("stub", "Npe", ctx -> {
+                    throw new IllegalStateException();
+                })
+                .env(env("[]")).scenario(scenario("one", "s", "Npe")).build().run();
+
+        com.equbik.dsat.api.results.ActionResult action =
+                result.scenarioResults().get(0).getStepResultsList().get(0).getActionResultsList().get(0);
+        assertEquals("java.lang.IllegalStateException", action.getExecutionContent().get("actionInfo"));
+    }
+
+    @Test
+    void aScenarioAbortedBeforeAnActionRunsIsReportedAsFailedAndTheNextOneStillRuns() throws IOException {
+        Recorder recorder = new Recorder();
+
+        RunResult result = builder(new StubPlugin(false), "[]").listener(recorder)
+                .scenario(scenario("one", "s", "Ok", "BadRef", "Ok"))
                 .scenario(scenario("two", "s", "Ok")).build().run();
 
         assertEquals(Status.Failed, result.status());
@@ -347,7 +395,6 @@ class RunReportingTest {
                 result.scenarioResults().get(0).getStepResultsList().get(0).getActionResultsList();
         assertEquals(2, actions.size());
         assertEquals(Status.Failed, actions.get(1).getStatus());
-        assertTrue(actions.get(1).getExecutionContent().get("actionInfo").contains("it threw"));
         assertEquals("com.equbik.dsat.core.perform.exceptions.ElementActionException",
                 actions.get(1).getExecutionContent().get("exception"));
     }
@@ -358,7 +405,7 @@ class RunReportingTest {
 
         RunResult result = builder(new StubPlugin(false), "[{\"type\": \"json\", \"output\": \""
                 + out.toString().replace("\\", "\\\\") + "\"}]")
-                .scenario(scenario("one", "s", "Throw")).build().run();
+                .scenario(scenario("one", "s", "BadRef")).build().run();
 
         JsonNode report = report(out);
         assertTrue(Files.exists(out.resolve(result.suite().getSuiteName() + ".json")));

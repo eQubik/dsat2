@@ -233,8 +233,8 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 - A throwing scenario no longer aborts the suite: the following scenarios run (before: the exception escaped, no
   report). Only `RuntimeException` is caught; an `Error` still escapes, but `suiteFinished` is called first.
 - The element passed to `actionFinished` is a copy of the unsubstituted template (no secrets in reports).
-- A throwing action is still converted to `ElementActionException` (9.5d "any exception into a Failed result" is not
-  done at the element level; the scenario ends at that element, as before). Not in the step 7 list.
+- A throwing action was still converted to `ElementActionException` in step 7 (9.5d was not done then; done later,
+  see 5.5).
 - Report files that can't be written are logged, not an error (as before).
 - Not implemented (then): duration per step/scenario/suite (done later, 5.4); per-step events (done later, 5.4); a `reports` entry other than `json` ships none (excluded, 5.3).
 
@@ -600,8 +600,7 @@ Items 1 and 2 are done; they were independent of the rest.
 - [ ] EXCLUDED from this implementation, see 5.3. Scenario fields `dependsOn` / `tags` are read but not handled.
 - [x] Reports: duration per step/scenario/suite and per-step events. DONE, see 5.4. A reporter other than `json` is
   EXCLUDED from this implementation, see 5.3.
-- [ ] 9.5d: a throwing action is still turned into `ElementActionException` at element level (the scenario ends at that
-  element) instead of "any exception into a Failed result".
+- [x] 9.5d: a throwing action is a Failed result. DONE, see 5.5.
 - [ ] Qualified action names (`selenium:X`) are not implemented.
 - [ ] SQLite element source does not read `attributes` (only the CSV column is specified).
 - [ ] CSV-loaded elements have `relatedElement == ""` (not null), so the `relatedElement == null` rules never fire for CSV
@@ -650,6 +649,21 @@ Decided by the user. Do not start these, and do not pick them up as a "next item
   are the same as before; only the moment changed.
 - Tests: `RunReportingTest` (order of all events, a throwing step, an executor that does not open, times at every level
   nested in their parent, JSON fields, JSON read back), `TimingTest`.
+
+### 5.5 9.5d: a throwing action is a Failed result (done)
+
+- `ElementActionPerform.invokeAction`: a `RuntimeException` from the action's `prepare` or `execute` becomes a Failed
+  `ActionResult` like a returned `failed(...)`: `actionInfo` = the exception message (its class name when there is
+  none), `exception` = the class of the exception that was thrown (not `ElementActionException`; the old
+  "Action invocation failure:" prefix is gone). The element's `actionFinished` event and the later elements work as for
+  a returned failure: the rest of the step and the following steps are Skipped, the scenario is reported with them
+  instead of ending at the element.
+- Judgment call (check it): what still throws `ElementActionException` and aborts the scenario (Failed, reported by
+  `StepActionPerform` / `ScenarioFailure` as in 5.4) are the failures that are not the action's own: a name that does
+  not resolve and a placeholder that does not substitute (`${env:..}` / `${ref:..}`). Only `RuntimeException` is turned
+  into a result; an `Error` still escapes.
+- Tests: `RunReportingTest` (a throwing action: events, Skipped rest, `exception` content; one with no message; the
+  abort path now uses an unresolvable `${ref:}` instead of a throwing action).
 
 Rules for whichever item is taken: compiling sub-steps, `mvn test` after each (229 unit tests must not drop), `mvn clean
 verify` at the end (14 integration tests), one pathspec commit per piece of work with the Co-authored-by trailer.

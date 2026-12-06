@@ -98,8 +98,13 @@ public class ElementActionPerform {
             Element prepared = registered.prepare(substituted, context(substituted));
             return registered.factory().get().execute(context(prepared));
         } catch (RuntimeException e) {
-            logger.warning("Action invocation failure. Execution is being Skipped.");
-            throw new ElementActionException("Action invocation failure: " + e.getMessage());
+            // An action may throw instead of returning failed(...): the same Failed result (9.5d), the next
+            // elements are skipped. A name that does not resolve or a placeholder that does not substitute still
+            // throws above: they are not the action's failure
+            logger.warning("Action " + action + " threw " + e.getClass().getName() + ": " + e.getMessage());
+            String message = e.getMessage() == null ? e.getClass().getName() : e.getMessage();
+            return com.equbik.dsat.api.ActionResult.of(Status.Failed, message,
+                    Map.of("exception", e.getClass().getName()));
         }
     }
 
