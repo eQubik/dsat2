@@ -85,6 +85,7 @@
                                     <mainClass>com.equbik.dsat.cli.Launcher</mainClass>
                                     <manifestEntries>
                                         <Multi-Release>true</Multi-Release>
+                                        <Implementation-Version>${project.version}</Implementation-Version>
                                     </manifestEntries>
                                 </transformer>
                             </transformers>

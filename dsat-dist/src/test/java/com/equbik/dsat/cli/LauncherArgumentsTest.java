@@ -38,4 +38,10 @@ class LauncherArgumentsTest {
         assertTrue(Launcher.defaultPluginDir().isEmpty());
     }
 
+    @Test
+    void theVersionIsUnknownWhenNotRunFromAJar() {
+        assertEquals("unknown", Launcher.version());
+        assertTrue(Launcher.USAGE.contains(Launcher.VERSION_OPTION));
+    }
+
 }

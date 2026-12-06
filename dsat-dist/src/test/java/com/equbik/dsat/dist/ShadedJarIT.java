@@ -84,6 +84,7 @@ class ShadedJarIT {
 
             assertEquals("com.equbik.dsat.cli.Launcher", attributes.getValue("Main-Class"));
             assertEquals("true", attributes.getValue("Multi-Release"));
+            assertNotNull(attributes.getValue("Implementation-Version"));
         }
     }
 

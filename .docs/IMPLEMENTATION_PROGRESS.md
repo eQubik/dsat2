@@ -191,7 +191,7 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 - The integration tests live in `dsat-dist` (the one module that has everything), not in a separate `dsat-it` module.
 - Tests that read relative paths: the example env says `adapter_path: src/test/resources/example/elements.csv`; the dist
   tests overwrite it with the absolute path of the extracted file, core tests rely on the module directory.
-- The CLI has no `--plugins`/version flags (step 9), `Main-Class` is set only in the shaded jar; `dsat-cli` alone is run
+- The CLI has no `--plugins` flag here (added in step 9); the version flag came later (5.2). `Main-Class` is set only in the shaded jar; `dsat-cli` alone is run
   with `mvn exec:java` or from a user's own project.
 - The old `src/main/resources/META-INF/MANIFEST.MF` (IDE artifact, `Main-Class: com.equbik.Launcher`) was deleted.
 - `README.md` still describes the pre-step-6 classes (`DSAT`, `SuiteActionPerform`); not touched here.
@@ -615,8 +615,12 @@ Items 1 and 2 are done; they were independent of the rest.
 - [x] SQLite element source reads the optional `attributes` column. DONE, see section 1b (`AttributesFormat`).
 - [ ] EXCLUDED from this implementation, see 5.3. A directory scenario input is non-recursive, so an `env.json` in the
   same directory is read as a scenario; no multi-scenario JSON arrays (one file = one scenario).
-- [ ] Not done on purpose in step 8, may be revisited: an ArchUnit test (Enforcer was chosen), a separate `dsat-it` module
-  (integration tests live in `dsat-dist`), the CLI has no version flag.
+- [x] CLI version flag. DONE: `java -jar dsat-dist-<version>.jar --version` prints `dsat <version>` and exits 0 (only as
+  the single argument). The version is `Implementation-Version` of the shaded jar's manifest (`${project.version}`,
+  set in `dsat-dist/pom.xml`); outside a jar (IDE, `mvn exec:java`) it prints `dsat unknown`. Checked by
+  `LauncherArgumentsTest`, `ShadedJarIT` (manifest entry) and by running the built jar.
+- [ ] EXCLUDED from this implementation, see 5.3. An ArchUnit test (Enforcer was chosen in step 8) and a separate `dsat-it`
+  module (integration tests live in `dsat-dist`).
 - [ ] Judgment calls of steps 4, 6, 7 and 8 (sections 1a, 1c, 1d, 1e) are marked "check them" and are not yet confirmed
   by the user; the proposal's note that 9.1 lists only Selenium and RestAssured in the bundle differs from the decision
   to add SQLite (1f).
@@ -641,6 +645,8 @@ Decided by the user. Do not start these, and do not pick them up as a "next item
 - 5.2 Scenario input: the directory input stays non-recursive (so an `env.json` lying in the same directory is read as
   a scenario) and a JSON file stays one scenario (no multi-scenario arrays). Left to a different implementation; do not
   change the directory scanning or the scenario file format here.
+- 5.2 Step 8 leftovers: an ArchUnit test (Maven Enforcer `bannedDependencies` plus `CoreClasspathTest` already enforce
+  the layering) and a separate `dsat-it` module (the integration tests stay in `dsat-dist`). Do not add them here.
 
 ### 5.4 Reports: durations and step events (done)
 

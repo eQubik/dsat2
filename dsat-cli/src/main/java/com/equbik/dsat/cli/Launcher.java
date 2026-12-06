@@ -27,6 +27,7 @@ public class Launcher {
      */
 
     static final String PLUGINS_OPTION = "--plugins";
+    static final String VERSION_OPTION = "--version";
     static final String PLUGINS_FOLDER = "plugins";
 
     static final String USAGE = "Usage: java -jar dsat.jar [--plugins <directory>] <environment.json> <scenario> [<scenario> ...]"
@@ -36,7 +37,9 @@ public class Launcher {
             + "  --plugins <directory> loads the plug-in jars of that directory; without it a '" + PLUGINS_FOLDER
             + "' directory next to the jar is used when it exists"
             + System.lineSeparator()
-            + "       java -jar dsat.jar plugin add|list|remove ...   manages the plug-in jars (run it without arguments for help)";
+            + "       java -jar dsat.jar plugin add|list|remove ...   manages the plug-in jars (run it without arguments for help)"
+            + System.lineSeparator()
+            + "       java -jar dsat.jar " + VERSION_OPTION + "   prints the version";
 
     /**
      * The arguments without the options: the plug-ins directory (if given) and the environment with the scenarios.
@@ -70,6 +73,11 @@ public class Launcher {
     public static void main(String[] args) {
         System.setProperty("file.encoding", "UTF-8");
 
+        if (args.length == 1 && args[0].equals(VERSION_OPTION)) {
+            System.out.println("dsat " + version());
+            System.exit(0);
+            return;
+        }
         if (args.length > 0 && args[0].equals(PluginCommand.NAME)) {
             System.exit(PluginCommand.run(Arrays.copyOfRange(args, 1, args.length),
                     pluginFolderBesideJar().orElse(null), System.getenv(), System.out, System.err));
@@ -99,6 +107,15 @@ public class Launcher {
             exitCode = dsat.run().exitCode();
         }
         System.exit(exitCode);
+    }
+
+    /**
+     * The version from the manifest of the jar the launcher runs from; "unknown" when it does not run from a
+     * jar that has one.
+     **/
+    static String version() {
+        String version = Launcher.class.getPackage().getImplementationVersion();
+        return version == null ? "unknown" : version;
     }
 
     /**

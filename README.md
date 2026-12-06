@@ -26,7 +26,7 @@ DSAT is a multi-module Maven project (Java 25, groupId `com.equbik.dsat`). The c
 java -jar dsat-dist-<version>.jar env.json scenario_api.json [scenario_ui.json ...]
 ```
 
-The exit code is `0` when everything passed, `1` when any action failed and `2` for bad arguments or an invalid configuration. A run writes `results/<suite>.json` into the working directory (see `reports` in the environment file to change that).
+The exit code is `0` when everything passed, `1` when any action failed and `2` for bad arguments or an invalid configuration. `java -jar dsat-dist-<version>.jar --version` prints the version. A run writes `results/<suite>.json` into the working directory (see `reports` in the environment file to change that). `results/<suite>.json` into the working directory (see `reports` in the environment file to change that).
 
 A complete example (environment, scenarios and `elements.csv` for Selenium and RestAssured) is in `dsat-core/src/test/resources/example/`, and a Selenium Grid example in `docker/example/`.
 
