@@ -277,7 +277,8 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 ### Judgment calls in step 6 (the doc is silent; check them)
 
 - The builder lives in `com.equbik.dsat` (not `com.equbik`): `DSAT.java` and `Dsat.java` would collide on
-  Windows. `DSAT` is deleted.
+  Windows. `DSAT` is deleted. Confirmed by the user: it stays (the package matches the groupId; the collision reason
+  is gone, but moving would only add another source-breaking change).
 - Inline element `id` is optional; `${ref:..}`/outputs need an explicit id. Inline `relatedElement` defaults
   to null, CSV rows keep `""` (bug 3.2#3 untouched).
 - No multi-scenario JSON arrays: one file = one scenario. A directory input is non-recursive, so an `env.json`
@@ -626,7 +627,7 @@ Items 1 and 2 are done; they were independent of the rest.
   `LauncherArgumentsTest`, `ShadedJarIT` (manifest entry) and by running the built jar.
 - [ ] EXCLUDED from this implementation, see 5.3. An ArchUnit test (Enforcer was chosen in step 8) and a separate `dsat-it`
   module (integration tests live in `dsat-dist`).
-- [ ] Judgment calls of steps 4, 6, 7 and 8 (sections 1a, 1c, 1d, 1e) were walked through with the user, one by one.
+- [x] Judgment calls of steps 4, 6, 7 and 8 (sections 1a, 1c, 1d, 1e) were walked through with the user, one by one.
   CONFIRMED (kept as they are): step 4 (a literal undeclared `$NAME`; the REST url rule for any non-empty value),
   step 6 (optional inline element id; empty step / missing name fail at `build()`; exit code 1 on a failed action;
   unknown action fails at `build()` even in skipped elements), step 7 (a throwing scenario does not abort the suite;
@@ -636,8 +637,8 @@ Items 1 and 2 are done; they were independent of the rest.
   and a relative `adapter_path` of the environment file is resolved next to that file when it exists there (else as
   before, relative to the working directory); the example env uses `elements.csv` (`DsatBuilderTest`,
   `ExampleParsingTest`). KEPT FOR NOW, broader decision EXCLUDED (see 5.3): the reporters get the unsubstituted
-  template element. STILL OPEN, to be reviewed last (the user asked to come back to it): the builder package
-  `com.equbik.dsat` (not `com.equbik`). The proposal's 9.1 bundle note was updated for SQLite (1f).
+  template element. The builder package `com.equbik.dsat` (not `com.equbik`) was reviewed last and CONFIRMED: it stays.
+  The proposal's 9.1 bundle note was updated for SQLite (1f). Item closed.
 - [x] Housekeeping: `experiments/` stays untouched (8.6).
 
 ### 5.3 Exclusions (explicitly NOT part of this implementation)
