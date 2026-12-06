@@ -708,3 +708,195 @@ Decided by the user. Do not start these, and do not pick them up as a "next item
 
 Rules for whichever item is taken: compiling sub-steps, `mvn test` after each (229 unit tests must not drop), `mvn clean
 verify` at the end (14 integration tests), one pathspec commit per piece of work with the Co-authored-by trailer.
+
+## 6. Post-implementation review (December 7, 2026)
+
+An independent review of the code at `8d679f0` (branch `develop`, clean working tree) against this document and
+`MODULAR_ARCHITECTURE_PROPOSAL.md`. It only records findings: **no code, build or other documentation was changed, and
+nothing below is fixed yet.** Where this section and an older section disagree (test counts, "not committed yet"), this
+section is the current one.
+
+### 6.0 How to use this section
+
+- Every finding has an id (`R1` ... `R19`). Refer to it by that id in commits and when asking the user.
+- "Confirmed by running" means the behaviour was reproduced on the built `dsat-dist-0.3.0.jar`; "by reading" means it
+  follows from the source and was not executed.
+- **Ask the user which finding to take; do not pick one yourself** (the rule of section 4 still holds). Suggested
+  order: R1, R2, R3 (small, each a correctness problem a first user meets), then R6, R9, then R4 and R5 together.
+- Findings marked **NEEDS A DECISION** reverse or extend something the user confirmed or excluded earlier (5.2, 5.3,
+  5.5). Ask before touching them, and quote the earlier decision in the question.
+- Each fix needs a test that fails before it; "How to reproduce" says what such a test looks like. Rules as before:
+  `mvn test` after each sub-step, `mvn clean verify` at the end, the counts of 6.1 must not drop, one pathspec commit
+  per finding with the Co-authored-by trailer, CRLF, update this section (mark the finding `[x]` with the commit).
+
+### 6.1 What was checked, and what is fine
+
+- `mvn clean verify` on Java 25 (Maven 3.9.16): BUILD SUCCESS. **Current counts: 286 unit tests (api 18, processor 10,
+  core 154, restassured 7, dist 97) and 22 integration tests (`ShadedJarIT` 5, `PluginsFolderShadedJarIT` 12,
+  `PluginFatJarsIT` 5).** The "229 / 14" of sections 1, 4 and 5 is out of date. Jars: `dsat-dist-0.3.0.jar` 52.6 MB;
+  `-plugin.jar` of Selenium 27.8 MB, RestAssured 9.9 MB, SQLite 11.6 MB.
+- Steps 0-9 are in the code as sections 1 and 1a-1f describe them. The proposal's "test of success" holds: core and
+  api have no Selenium, RestAssured or sqlite-jdbc (Enforcer in both poms, `CoreClasspathTest`), the plug-ins depend on
+  `dsat-api` only (Enforcer in each plug-in pom), and an action, executor, element source, scenario source or reporter
+  is added with no edit to core (`ServiceLoader`, the builder, the `plugins/` folder).
+- RestAssured 7 timeouts work (5.0 item 2 left real HTTP unverified): `socket_timeout` 1000 against a local server
+  that answers after 4000 ms gave a Failed action after 1028 ms.
+- One `build()` runs twice (`run()`; `run()`), each with its own suite name and report.
+- Planner validation (unknown action / executor / element, duplicate inline name, qualified names), the plug-in folder
+  checks and the installer's rollback behave as documented.
+- The probes: the CLI through `java -jar` with small environment files, and the builder through a scratch class run
+  with `java -cp dsat-dist-0.3.0.jar Probe.java` against a JDK `HttpServer`. They lived outside the repository and
+  were deleted.
+
+### 6.2 Defects confirmed by running
+
+- [ ] **R1. An `AssertionError` thrown by an action ends the whole run. NEEDS A DECISION.**
+  Where: `ElementActionPerform.invokeAction` and `getAction`, `StepActionPerform.process`,
+  `ScenarioActionPerform.executeSteps`, `Dsat.runScenario` all catch `RuntimeException` only. `AssertionError` is an
+  `Error`, and it is what AssertJ, Hamcrest, JUnit `assert*` and RestAssured `.then()...` throw, i.e. what an author
+  of a verifying action (proposal 9.5 `VerifyText`) will naturally use.
+  Observed: three scenarios, the second has an action that throws `new AssertionError("expected 1 but was 2")`.
+  `run()` threw the error; the JSON report held 1 scenario of 3 (the asserting scenario was not in it, the third never
+  ran); from the CLI that is a stack trace and exit code 1.
+  Conflict: decision 9.5d says "core converts any exception into the same Failed result". The user CONFIRMED "only
+  `RuntimeException` is caught" in 5.2 for a throwing *scenario* (step 7) and 5.5 lists it as a judgment call to check.
+  Suggested fix: in `ElementActionPerform.invokeAction` treat `AssertionError` like a `RuntimeException` (a Failed
+  result, `exception` = the class name); leave the other `Error`s (`OutOfMemoryError`, `LinkageError`, ...) escaping.
+  Separately, in `Dsat.run` add the partial result of a scenario that ended with an `Error` to the suite before
+  `suiteFinished`, so the report shows where it stopped.
+  How to reproduce: `RunReportingTest`-style, an action registered with
+  `.action("stub", "Assert", ctx -> { throw new AssertionError("x"); })` between two passing scenarios.
+
+- [ ] **R2. Element-source and other set-up errors leave the CLI as a stack trace with exit code 1.**
+  Where: `Launcher.main` catches `DsatException | IllegalStateException` around `build()`. `AdapterException` and
+  `AdapterConfigException` (`dsat-api`, plain `RuntimeException`s) and whatever a source throws while reading come out
+  of `ScenarioPlanner.loadElements` unwrapped.
+  Observed (each: stack trace, exit 1; README and section 2 promise a message and exit 2; 1 also means "an action
+  failed", so CI cannot tell the two apart):
+  missing CSV file (`AdapterException: CSV Mapping skipped due to: nope.csv ...`); a scenario that references a stored
+  element with no `adapter` section (`AdapterConfigException`); unknown adapter type (`AdapterConfigException: Wrong
+  adapter type 'xml'. Known types: [csv, db]`); a CSV row with a non-numeric id (`NumberFormatException` from
+  `CsvElementSource.load`); a CSV row with fewer than 9 columns (`ArrayIndexOutOfBoundsException` from `CSVRecord.get`).
+  By reading, the same path: an `Action` service class without `@DsatAction` (`IllegalArgumentException` from
+  `ActionRegistry.register(Class)`), a `ServiceConfigurationError` when no plug-in folder is used.
+  Suggested fix: core does the wrapping, because a plug-in cannot throw `DsatException` (it lives in core):
+  `ScenarioPlanner.loadElements` turns a `RuntimeException` of `sources.open` / `source.load` into a `DsatException`
+  that names the adapter type; `CsvElementSource` reports a bad row as an `AdapterException` with the file and the
+  record number (as it already does for attributes); `Dsat.Builder.registerPlugins` turns the registration
+  `IllegalArgumentException` into a `DsatException`. As a net, `Launcher` prints the message of any `RuntimeException`
+  of `build()` and exits 2.
+  How to reproduce: `PluginsFolderShadedJarIT`-style process test (exit code and no "Exception in thread"), plus unit
+  tests on `Dsat.builder().build()` expecting `DsatException`.
+
+- [ ] **R3. RestAssured state leaks from one scenario into every later one.**
+  Where: `RestAssuredSetup` writes the statics `io.restassured.RestAssured.baseURI` and `.config`; `SetGlobalHeader`
+  writes `RestAssured.requestSpecification`; `RestAssuredSetup.close()` is empty ("RestAssured state is global").
+  Observed: scenario `login` on executor `one` runs `SetGlobalHeader X-Token=secret-of-one`; scenario `other` on
+  executor `two` (another `base_url`) sent `X-Token: secret-of-one`; so did a second `run()` of the same `Dsat` and a
+  new `Dsat` built afterwards in the same JVM. By reading, the timeouts leak the same way: an executor without
+  `socket_timeout` keeps the config of the one opened before it.
+  Why it matters: decision 8.3 advertises several executors of one type (`staging-api`, `prod-api`); a token of one
+  host goes to the other. It is also the first blocker for `PARALLEL_EXECUTION_PROPOSAL.md`.
+  Suggested fix (small): `RestAssuredSetup.close()` calls `io.restassured.RestAssured.reset()`, and the constructor
+  resets before it applies its own settings. The real fix (larger, together with B12): the session owns a
+  `RequestSpecification` and the actions use it instead of the statics.
+  Not excluded by 5.3: that exclusion is about `relatedElement` and `RestActions.prepare`, which this does not touch.
+  How to reproduce: `RestScenarioCharacterisationTest`-style, an `HttpServer` that records request headers, two
+  scenarios on two `restassured` entries.
+
+- [ ] **R4. Substituted values, secrets included, are written to the report and the log. NEEDS A DECISION.**
+  Where: the listeners get the unsubstituted template element "so secrets are not handed out" (1d, 5.3), but the
+  `ActionResult` handed to the same listener is built by the legacy `StatusMessage.getElementAttributes()` from the
+  *substituted* element, so `actionInfo` contains its marker. REST results also carry the response body
+  (`ResponseVerify`), headers and cookies (`ResponseContent`).
+  Observed: marker `/api?token=${env:DSAT_SECRET}` with `DSAT_SECRET=topsecret`: the JSON report contained
+  `element marker: /api?token=topsecret`.
+  Also (B14, still open): `ScenarioActionPerform.createStepsMap` and the `StepActionPerform` constructor log the step
+  variables at INFO, `ElementActionPerform` logs every result at INFO.
+  Conflict: 5.3 excludes "what a reporter / `RunListener` receives" as a broader decision. This finding shows that the
+  current state does not give the protection that exclusion assumes; do not change it without the user.
+
+- [ ] **R5. Actions written against the new API are anonymous in the JSON report. NEEDS A DECISION (report format).**
+  Where: `ElementActionPerform.getAction` copies only status, message and details into `results.ActionResult`; that
+  class has no element field. Legacy actions identify themselves through the `StatusMessage` text; an `Action` that
+  returns `ActionResult.success()` gives `"executionContent": {"actionInfo": ""}`.
+  Observed: the report of a scenario of such actions has no element name, id or action name anywhere.
+  Suggested fix: core adds the element's name, id and action name to every action result (fields on
+  `results.ActionResult`, or keys in `executionContent`). These three are never substituted, so R4 is not made worse.
+  It changes the JSON report, hence the decision.
+
+### 6.3 Defects found by reading (not executed)
+
+- [ ] **R6. A browser that fails while opening is never quit.** `Selenium.browser(...)` creates the driver, then calls
+  `driver.get(resourceUrl)` and `driver.manage().window().maximize()`. If either throws (bad URL, page-load timeout,
+  grid problem) no session is returned, so nothing calls `close()` and the browser process stays. Fix: catch around
+  both calls, `driver.quit()` (whatever `quit_driver` says), rethrow. No browser here, so it needs a fake `WebDriver`.
+- [ ] **R7. Placeholders are checked when the element runs, not at `build()`. NEEDS A DECISION.** Proposal 4.3 and 5.4
+  promise an unresolved placeholder as an up-front validation error (B5). Today a missing `${env:NAME}` or a wrong
+  `${ref:<id>.<field>}` aborts the scenario at that element, after the earlier elements had their effects (a POST
+  already created data). The step-4 deviation the user agreed to covers only an undeclared `$NAME` staying literal.
+  Possible at `build()` in `ScenarioPlanner`: `${env:NAME}` (the environment is known), and that the id of a `${ref:}`
+  belongs to an element placed earlier in the same scenario.
+- [ ] **R8. An aborted scenario does not report its remaining elements and steps.** After a returned or thrown failure
+  the rest is Skipped and listed (5.5); after an abort (`ElementActionException`: unresolved placeholder, unresolved
+  name) the result ends at the failing element. Make the abort path add the Skipped rest too.
+- [ ] **R9. The reason an environment file does not parse is lost.** `JSONParser.parseEnvironment` catches everything,
+  logs a warning and returns null; `Dsat.Builder.loadEnvironment` then says only "Can't parse the environment file
+  'x'". Confirmed by running with an unknown top-level key: the cause (`Unrecognized field "inputs" ... 3 known
+  properties`) is only in the `java.util.logging` output. Fix: let `parseEnvironment` throw and put the message into
+  the `DsatException` (the class carries a "TODO To be refactored").
+- [ ] **R10. API members that nothing uses.** `ExecutorSession.snapshot()` is never called by core (proposal 4.3 meant
+  it for `driverContent` / `connectionContent`); `ActionResult.attachments()` is dropped by `ElementActionPerform`;
+  `SuiteDefinition`, `InputRef.options` and `ScenarioActionException` are unused; `ExecutableScenario.executorType` is
+  not used at run time (see R15); `ActionContext.service()` is always empty in the engine while `ActionTestKit` hands
+  out services, so a test can pass on a service production never provides. Either wire them or say "reserved" in the
+  Javadoc (as `Attachment` does).
+- [ ] **R11. Pre-existing bugs that are still in the plug-ins** (the proposal's "still separate" list, unchanged):
+  B2 `ClickStaleElement` loops forever after a successful click (`i` is decremented only on
+  `StaleElementReferenceException`); B8 an HTTP 4xx/5xx is Success (confirmed: a 500 gave Success) and `POSTRequest`
+  fails unless the response has an integer `id`; B9, B12, B14 as in `PROJECT_OVERVIEW.md`. Selenium Manager is not
+  used: `driver` and `chromium` paths stay mandatory for a local browser.
+- [ ] **R12. Test gaps.** `dsat-executor-selenium`, `dsat-elements-sqlite` and `dsat-cli` have no tests of their own
+  (they are covered only from `dsat-dist`); none of the 18 Selenium actions and nothing after config validation in
+  `Selenium.open` is ever executed; `GetLocalStorage` after the Selenium 4.54 rewrite (5.0 item 2) has never run;
+  Docker has never been built (5.1 d).
+- [ ] **R13. Leftovers to delete or correct.** Four empty classes in `dsat-core`
+  (`core/environments/{Appium,Playwright,Testcontainers,Wiremock}Config`); `QueryDBElements.java` (entirely commented
+  out) in the SQLite module; five TODO comments at the top of `Dsat.java`; stale Javadoc in `SeleniumPlugin` ("a
+  plug-in of the same module for now"), `SqlitePlugin` ("becomes a plug-in module in step 8"; both and
+  `RestAssuredPlugin` link `SeleniumPlugin`, a class they cannot see) and `LegacyActionContext` ("until the plug-in
+  work of a later step"); `.gitignore` still lists `/src/main/resources/scenarios/*`; `Launcher` sets `file.encoding`
+  at run time, which has no effect.
+
+### 6.4 Minor observations
+
+- [ ] **R14.** The 9.5f message names the executor *type* (`for executor 'selenium'`), the proposal's form is the
+  environment key plus the type (`for executor 'web' (selenium)`).
+- [ ] **R15.** The planner validates actions against `ExecutorPlugin.type()`, `ElementActionPerform` looks them up by
+  `ExecutorSession.type()`. A third-party plug-in whose two `type()`s differ passes `build()` and aborts at run time.
+  Use `ExecutableScenario.executorType` at run time, or check the two at `open`.
+- [ ] **R16.** `Launcher.Arguments.parse` takes any unknown `--option` as a positional argument (`--help` only works
+  because one positional is a usage error; `--plugin dir env.json sc.json` reads `--plugin` as the environment file).
+  Duplicate scenario names in one suite and an action name containing `:` are not rejected.
+- [ ] **R17.** `PluginDirectory.listJars` uses `toLowerCase()` without `Locale.ROOT` (every other place has it).
+- [ ] **R18.** The installer verifies a download only against the `.sha1` of the same server and accepts `http://`
+  repositories and URLs; the jar it installs is code that runs. Known in 5.1 (d) ("no signature check beyond SHA-1");
+  recorded here as a risk to revisit with the release pipeline.
+- [ ] **R19.** `docker/docker-compose.yml` uses `selenium/standalone-chromium:latest` (not pinned).
+
+### 6.5 Documentation that no longer matches the code
+
+Not corrected in this review (only this section was added). Fix together with whatever is taken next.
+
+| Where | It says | Actual |
+|---|---|---|
+| This document: section 1 (after the table), section 4 (prompt), 5.0 item 2, the last paragraph of 5.5 | 229 unit tests, 14 integration tests | 286 and 22 (6.1) |
+| This document: 5.0 items 1-2, 5.1 (b)-(e) | "not committed yet" | committed: `812222d`, `f1aae38`, `fb901d6`, `288123c` |
+| This document: section 1, step 9 row | commit "this commit" | `e86b2c6` |
+| This document: section 4 (prompt) | offers (b)-(e) as open candidates, "steps 0-9 ... 229 unit tests" | (b)-(e) are done; the open work is 6.2-6.4 and the exclusions of 5.3 |
+| Proposal 9.5 and 10.3 | `ctx.session(SeleniumSession.class)`, `browser.find(...)` | the session class is `SeleniumBrowser` (`getDriver()`, `getWait()`); the example does not compile |
+| Proposal 9.3 | the id created by one scenario is available to the next through the suite context | nothing writes to `SuiteContext` (excluded, 5.3) |
+| Proposal 9.1 (bundle) | Selenium Manager and a logging binding inside the bundle | neither; see R11 |
+| Proposal 4.3, 5.4 | unresolved placeholders are validation errors | run time, see R7 |
+| `README.md` | exit code 2 for an invalid configuration | exit code 1 with a stack trace for element-source errors, see R2 |
+| `README.md` | (missing) | no reference for the environment file, the scenario JSON, the action names or the placeholder syntax |
