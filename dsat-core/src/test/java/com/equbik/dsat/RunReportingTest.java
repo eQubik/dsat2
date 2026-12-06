@@ -17,6 +17,7 @@ import com.equbik.dsat.api.StepDefinition;
 import com.equbik.dsat.api.SuiteInfo;
 import com.equbik.dsat.api.Element;
 import com.equbik.dsat.api.results.ScenarioResult;
+import com.equbik.dsat.api.results.StepResult;
 import com.equbik.dsat.api.results.SuiteResult;
 import com.equbik.dsat.api.testing.StubExecution;
 import com.equbik.dsat.api.Status;
@@ -68,6 +69,27 @@ class RunReportingTest {
         public void suiteFinished(SuiteResult result) {
             events.add("suiteFinished " + result.getStatus());
             suite = result;
+        }
+    }
+
+    // Also hears the scenario and step events, so the order of the whole run can be asserted
+    private static class FullRecorder extends Recorder {
+        final List<StepResult> steps = new ArrayList<>();
+
+        @Override
+        public void scenarioStarted(String scenarioName) {
+            events.add("scenarioStarted " + scenarioName);
+        }
+
+        @Override
+        public void stepStarted(String scenarioName, String stepName) {
+            events.add("stepStarted " + scenarioName + "/" + stepName);
+        }
+
+        @Override
+        public void stepFinished(StepResult result) {
+            events.add("stepFinished " + result.getStepName() + " " + result.getStatus());
+            steps.add(result);
         }
     }
 
@@ -162,6 +184,137 @@ class RunReportingTest {
                 "scenarioFinished two Success",
                 "suiteFinished Failed"), recorder.events);
         assertSame(result.suite(), recorder.suite);
+    }
+
+    @Test
+    void theListenerHearsScenarioAndStepEventsAroundTheActions() throws IOException {
+        FullRecorder recorder = new FullRecorder();
+
+        builder(new StubPlugin(false), "[]").listener(recorder)
+                .scenario(scenario("one", "s", "Ok", "Fail", "Ok"))
+                .scenario(scenario("two", "s", "Ok")).build().run();
+
+        assertEquals(List.of(
+                "suiteStarted [one, two]",
+                "scenarioStarted one",
+                "stepStarted one/st",
+                "actionFinished e0 Success",
+                "actionFinished e1 Failed",
+                "actionFinished e2 Skipped",
+                "stepFinished st Failed",
+                "scenarioFinished one Failed",
+                "scenarioStarted two",
+                "stepStarted two/st",
+                "actionFinished e0 Success",
+                "stepFinished st Success",
+                "scenarioFinished two Success",
+                "suiteFinished Failed"), recorder.events);
+    }
+
+    @Test
+    void aStepThatThrowsIsFinishedWithItsFailedActionBeforeTheScenarioIsReported() throws IOException {
+        FullRecorder recorder = new FullRecorder();
+
+        RunResult result = builder(new StubPlugin(false), "[]").listener(recorder)
+                .scenario(scenario("one", "s", "Ok", "Throw", "Ok")).build().run();
+
+        assertEquals(List.of(
+                "suiteStarted [one]",
+                "scenarioStarted one",
+                "stepStarted one/st",
+                "actionFinished e0 Success",
+                "actionFinished e1 Failed",
+                "stepFinished st Failed",
+                "scenarioFinished one Failed",
+                "suiteFinished Failed"), recorder.events);
+        List<com.equbik.dsat.api.results.ActionResult> actions = recorder.steps.get(0).getActionResultsList();
+        assertEquals(2, actions.size());
+        assertEquals(Status.Failed, actions.get(1).getStatus());
+        assertEquals(2, result.scenarioResults().get(0).getStepResultsList().get(0).getActionResultsList().size());
+    }
+
+    @Test
+    void anExecutorThatDoesNotOpenStillStartsAndFinishesItsScenario() throws IOException {
+        FullRecorder recorder = new FullRecorder();
+
+        builder(new StubPlugin(true), "[]").listener(recorder)
+                .scenario(scenario("one", "broken", "Ok")).build().run();
+
+        assertEquals(List.of(
+                "suiteStarted [one]",
+                "scenarioStarted one",
+                "scenarioFinished one Failed",
+                "suiteFinished Failed"), recorder.events);
+    }
+
+    @Test
+    void everyLevelHasStartEndAndADurationThatFitsInsideItsParent() throws IOException {
+        RunResult result = builder(new StubPlugin(false), "[]")
+                .scenario(scenario("one", "s", "Ok", "Fail", "Ok"))
+                .scenario(scenario("two", "broken", "Ok")).build().run();
+
+        SuiteResult suite = result.suite();
+        assertTimed(suite.getStartTime(), suite.getEndTime(), suite.getDurationMs());
+        long scenarios = 0;
+        for (ScenarioResult scenario : suite.getScenarioResultsList()) {
+            assertTimed(scenario.getStartTime(), scenario.getEndTime(), scenario.getDurationMs());
+            assertTrue(scenario.getStartTime().compareTo(suite.getStartTime()) >= 0);
+            assertTrue(scenario.getEndTime().compareTo(suite.getEndTime()) <= 0);
+            scenarios += scenario.getDurationMs();
+            long steps = 0;
+            for (StepResult step : scenario.getStepResultsList()) {
+                assertTimed(step.getStartTime(), step.getEndTime(), step.getDurationMs());
+                assertTrue(step.getStartTime().compareTo(scenario.getStartTime()) >= 0);
+                assertTrue(step.getEndTime().compareTo(scenario.getEndTime()) <= 0);
+                steps += step.getDurationMs();
+                for (com.equbik.dsat.api.results.ActionResult action : step.getActionResultsList()) {
+                    assertTimed(action.getStartTime(), action.getEndTime(), action.getDurationMs());
+                }
+            }
+            assertTrue(steps <= scenario.getDurationMs());
+        }
+        assertTrue(scenarios <= suite.getDurationMs());
+    }
+
+    private static void assertTimed(String start, String end, Long duration) {
+        assertNotNull(start);
+        assertNotNull(end);
+        assertNotNull(duration);
+        assertTrue(duration >= 0);
+        assertTrue(start.compareTo(end) <= 0, start + " > " + end);
+    }
+
+    @Test
+    void theJsonReportHasTheTimesAndDurationsOfEveryLevel() throws IOException {
+        Path out = dir.resolve("out");
+
+        builder(new StubPlugin(false), "[{\"type\": \"json\", \"output\": \""
+                + out.toString().replace("\\", "\\\\") + "\"}]")
+                .scenario(scenario("one", "s", "Ok")).build().run();
+
+        JsonNode suite = report(out);
+        JsonNode scenario = suite.get("scenarioResultsList").get(0);
+        JsonNode step = scenario.get("stepResultsList").get(0);
+        JsonNode action = step.get("actionResultsList").get(0);
+        for (JsonNode node : List.of(suite, scenario, step, action)) {
+            assertTrue(node.hasNonNull("startTime"), node.toString());
+            assertTrue(node.hasNonNull("endTime"), node.toString());
+            assertTrue(node.get("durationMs").asLong(-1) >= 0, node.toString());
+        }
+    }
+
+    @Test
+    void theJsonReportCanBeReadBackIntoTheResultClasses() throws IOException {
+        Path out = dir.resolve("out");
+        RunResult result = builder(new StubPlugin(false), "[{\"type\": \"json\", \"output\": \""
+                + out.toString().replace("\\", "\\\\") + "\"}]")
+                .scenario(scenario("one", "s", "Ok")).build().run();
+
+        SuiteResult read = new ObjectMapper().readValue(
+                out.resolve(result.suite().getSuiteName() + ".json").toFile(), SuiteResult.class);
+
+        assertEquals(result.suite().getDurationMs(), read.getDurationMs());
+        assertEquals(result.suite().getStartTime(), read.getStartTime());
     }
 
     @Test

@@ -18,6 +18,7 @@ import com.equbik.dsat.core.input.ScenarioSourceRegistry;
 import com.equbik.dsat.core.models.input_models.Environment;
 import com.equbik.dsat.api.results.ScenarioResult;
 import com.equbik.dsat.api.results.SuiteResult;
+import com.equbik.dsat.api.results.Timing;
 import com.equbik.dsat.core.perform.ScenarioActionPerform;
 import com.equbik.dsat.core.perform.ScenarioFailure;
 import com.equbik.dsat.core.pipeline.ExecutableScenario;
@@ -114,15 +115,21 @@ public final class Dsat implements AutoCloseable {
         LinkedList<ScenarioResult> scenarioResultsList = new LinkedList<>();
         suiteResult.setScenarioResultsList(scenarioResultsList);
         SuiteContext suiteContext = new DefaultSuiteContext();
+        suiteResult.setStartTime(Timing.now());
         listener.suiteStarted(new SuiteInfo(suiteResult.getSuiteName(),
                 scenarios.stream().map(ExecutableScenario::name).toList()));
         try {
             for (ExecutableScenario scenario : scenarios) {
+                listener.scenarioStarted(scenario.name());
+                String startTime = Timing.now();
                 ScenarioResult result = runScenario(scenario, suiteContext);
+                result.setStartTime(startTime);
+                result.setEndTime(Timing.now());
                 scenarioResultsList.add(result);
                 listener.scenarioFinished(result);
             }
         } finally {
+            suiteResult.setEndTime(Timing.now());
             listener.suiteFinished(suiteResult);
         }
         return new RunResult(suiteResult);
@@ -139,6 +146,9 @@ public final class Dsat implements AutoCloseable {
             return scenarioActions.getScenarioResult();
         } catch (RuntimeException e) {
             logger.warning("Scenario " + scenario.name() + " is aborted: " + e.getMessage());
+            if (scenarioActions != null && scenarioActions.hasRecorded(e)) {
+                return scenarioActions.getScenarioResult();
+            }
             return ScenarioFailure.record(scenarioActions == null ? null : scenarioActions.getScenarioResult(),
                     scenario.name(), e);
         }

@@ -1,6 +1,7 @@
 package com.equbik.dsat.api;
 
 import com.equbik.dsat.api.results.ScenarioResult;
+import com.equbik.dsat.api.results.StepResult;
 import com.equbik.dsat.api.results.SuiteResult;
 
 /**
@@ -16,6 +17,25 @@ public interface RunListener {
      * Before the first scenario.
      **/
     default void suiteStarted(SuiteInfo suite) {
+    }
+
+    /**
+     * Before the scenario's executor is opened. Always followed by {@link #scenarioFinished}.
+     **/
+    default void scenarioStarted(String scenarioName) {
+    }
+
+    /**
+     * Before the first element of the step.
+     **/
+    default void stepStarted(String scenarioName, String stepName) {
+    }
+
+    /**
+     * After the step ended, however it ended: with the result of each element, and the Failed action of the
+     * exception in it when an element threw (the rest of the scenario does not run then).
+     **/
+    default void stepFinished(StepResult result) {
     }
 
     /**

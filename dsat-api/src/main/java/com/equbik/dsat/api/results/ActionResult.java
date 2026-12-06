@@ -1,6 +1,8 @@
 package com.equbik.dsat.api.results;
 
 import com.equbik.dsat.api.Status;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Data;
 import lombok.Getter;
 import lombok.Setter;
@@ -19,6 +21,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @Data
+@JsonIgnoreProperties(value = "durationMs", allowGetters = true)
 public class ActionResult {
 
     /*
@@ -33,6 +36,12 @@ public class ActionResult {
 
     public ActionResult() {
         this.startTime = LocalDateTime.now(ZoneOffset.UTC).toString();
+    }
+
+    //Computed from the start and the end, see Timing
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Long getDurationMs() {
+        return Timing.millisBetween(startTime, endTime);
     }
 
     public ActionResult additional(Status status, String message, Map<String, String> content){

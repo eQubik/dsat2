@@ -7,6 +7,7 @@ import com.equbik.dsat.api.Element;
 import com.equbik.dsat.api.Status;
 import com.equbik.dsat.api.results.ActionResult;
 import com.equbik.dsat.api.results.StepResult;
+import com.equbik.dsat.api.results.Timing;
 import com.equbik.dsat.core.actions.ActionRegistry;
 import com.equbik.dsat.core.perform.exceptions.StepActionException;
 
@@ -62,10 +63,19 @@ public class StepActionPerform {
 
     public void process(Status previousStepResult) {
         stepResult.setStepName(stepName);
+        stepResult.setStartTime(Timing.now());
         // Set before the first element runs, so the results so far survive an exception
         LinkedList<ActionResult> actionsResults = new LinkedList<>();
         stepResult.setActionResultsList(actionsResults);
-        getStepResults(actionsResults, previousStepResult, execution);
+        try {
+            getStepResults(actionsResults, previousStepResult, execution);
+        } catch (RuntimeException e) {
+            // The exception ends the scenario; the step result already shows it as a Failed action
+            ScenarioFailure.addFailure(stepResult, e);
+            throw e;
+        } finally {
+            stepResult.setEndTime(Timing.now());
+        }
     }
 
     public String getStepName() {

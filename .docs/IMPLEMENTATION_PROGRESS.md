@@ -214,7 +214,8 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
   `build()` (so a bad config fails before anything runs); the files are written by the listener's events only, so
   `build()` stays a dry run. `Dsat.builder().listener(RunListener)` adds listeners next to the configured reports.
 - Events: `suiteStarted` (before the first scenario), `actionFinished(result, element)` after each element (executed,
-  Skipped after an earlier failure, or thrown), `scenarioFinished`, `suiteFinished` in a `finally`.
+  Skipped after an earlier failure, or thrown), `scenarioFinished`, `suiteFinished` in a `finally`. The scenario and
+  step events and the durations came later, see 5.4.
 - Status roll-up: `StatusRollUp` (Failed > Success > Skipped > Null) behind `getStatus()` of `StepResult`,
   `ScenarioResult`, `SuiteResult`; it is also in the JSON report (new `status` field on step/scenario/suite).
   `RunResult.status()` is the suite roll-up, `exitCode()` is 1 only for Failed.
@@ -235,7 +236,7 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 - A throwing action is still converted to `ElementActionException` (9.5d "any exception into a Failed result" is not
   done at the element level; the scenario ends at that element, as before). Not in the step 7 list.
 - Report files that can't be written are logged, not an error (as before).
-- Not implemented: duration per step/scenario/suite; per-step events; a `reports` entry other than `json` ships none.
+- Not implemented (then): duration per step/scenario/suite (done later, 5.4); per-step events (done later, 5.4); a `reports` entry other than `json` ships none (excluded, 5.3).
 
 ## 1c. Step 6 details (commit: see `git log`)
 
@@ -597,7 +598,8 @@ Items 1 and 2 are done; they were independent of the rest.
   files that exist (`dsat-core/src/test/resources/example`, `docker/example`) already use action names, and
   `JsonScenarioSourcePlugin` reads `action` as a name. If old local data turns up, rewrite its codes to names by hand.
 - [ ] EXCLUDED from this implementation, see 5.3. Scenario fields `dependsOn` / `tags` are read but not handled.
-- [ ] Reports: no duration per step/scenario/suite, no per-step events; only the `json` reporter ships.
+- [x] Reports: duration per step/scenario/suite and per-step events. DONE, see 5.4. A reporter other than `json` is
+  EXCLUDED from this implementation, see 5.3.
 - [ ] 9.5d: a throwing action is still turned into `ElementActionException` at element level (the scenario ends at that
   element) instead of "any exception into a Failed result".
 - [ ] Qualified action names (`selenium:X`) are not implemented.
@@ -624,6 +626,30 @@ Decided by the user. Do not start these, and do not pick them up as a "next item
   pom bump or tag-driven), tag format (`v0.2.0`), whether to add a PR/push CI, repo/package visibility.
 - 5.2 Scenario fields `dependsOn` / `tags`: handling them (ordering / skipping by dependency, filtering by tag) is left
   to a different implementation. They stay read but not handled; do not touch them here.
+- 5.2 Reports: more reporters than the built-in `json` (JUnit XML, Allure, HTML, console summary, ...), in core or as
+  plug-ins. The SPI is ready for them (`ReporterPlugin` + `RunListener` with the events of 5.4); none is written here.
+
+### 5.4 Reports: durations and step events (done)
+
+- `Timing` (`dsat-api`, `results`): `now()` is the UTC time stamp text (the format `ActionResult` already used) and
+  `millisBetween(start, end)` the duration in ms (never negative; null when a time is missing or not a time stamp).
+- `StepResult`, `ScenarioResult`, `SuiteResult` got `startTime` and `endTime`; with `ActionResult` all four have a
+  computed `getDurationMs()` (Long, null until it ends, so it is left out of the JSON then). It is serialised in the JSON
+  report and ignored when reading a report back (same pattern as `status`). The old 2-argument constructors stay.
+- Who sets the times: `StepActionPerform.process` (step, end in a `finally`), `Dsat.run` (scenario around the
+  executor open / run / close, so a scenario that threw or did not open has them; suite, end set before `suiteFinished`).
+  The `scenario setup` step of `ScenarioFailure` has start = end.
+- `RunListener` got 3 default no-op events: `scenarioStarted(String scenarioName)` (before the executor opens, always
+  paired with `scenarioFinished`), `stepStarted(String scenarioName, String stepName)`, `stepFinished(StepResult)`.
+  Order: `suiteStarted`, `scenarioStarted`, (`stepStarted`, `actionFinished`*, `stepFinished`)*, `scenarioFinished`,
+  `suiteFinished`. `CompositeRunListener` forwards them with the same "log and go on" rule.
+- Judgment call (check it): an exception that ends a step is now recorded as the step's Failed action by
+  `StepActionPerform.process` itself (`ScenarioFailure.addFailure`), before `stepFinished`, so a listener sees the
+  failure in the step result. `ScenarioActionPerform.hasRecorded(e)` tells `Dsat.runScenario` not to record it a second
+  time; exceptions outside a step (executor open, setup) are still recorded by `ScenarioFailure.record`. The results
+  are the same as before; only the moment changed.
+- Tests: `RunReportingTest` (order of all events, a throwing step, an executor that does not open, times at every level
+  nested in their parent, JSON fields, JSON read back), `TimingTest`.
 
 Rules for whichever item is taken: compiling sub-steps, `mvn test` after each (229 unit tests must not drop), `mvn clean
 verify` at the end (14 integration tests), one pathspec commit per piece of work with the Co-authored-by trailer.

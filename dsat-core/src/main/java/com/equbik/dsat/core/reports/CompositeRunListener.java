@@ -4,6 +4,7 @@ import com.equbik.dsat.api.RunListener;
 import com.equbik.dsat.api.SuiteInfo;
 import com.equbik.dsat.api.Element;
 import com.equbik.dsat.api.results.ScenarioResult;
+import com.equbik.dsat.api.results.StepResult;
 import com.equbik.dsat.api.results.SuiteResult;
 
 import java.util.List;
@@ -32,6 +33,21 @@ public final class CompositeRunListener implements RunListener {
     @Override
     public void suiteStarted(SuiteInfo suite) {
         each("suiteStarted", listener -> listener.suiteStarted(suite));
+    }
+
+    @Override
+    public void scenarioStarted(String scenarioName) {
+        each("scenarioStarted", listener -> listener.scenarioStarted(scenarioName));
+    }
+
+    @Override
+    public void stepStarted(String scenarioName, String stepName) {
+        each("stepStarted", listener -> listener.stepStarted(scenarioName, stepName));
+    }
+
+    @Override
+    public void stepFinished(StepResult result) {
+        each("stepFinished", listener -> listener.stepFinished(result));
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.equbik.dsat.api.Status;
 import com.equbik.dsat.api.results.ActionResult;
 import com.equbik.dsat.api.results.ScenarioResult;
 import com.equbik.dsat.api.results.StepResult;
+import com.equbik.dsat.api.results.Timing;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -39,9 +40,16 @@ public final class ScenarioFailure {
         if (result.getStepResultsList().isEmpty()) {
             StepResult setup = new StepResult();
             setup.setStepName(SETUP_STEP);
+            setup.setStartTime(Timing.now());
+            setup.setEndTime(setup.getStartTime());
             result.getStepResultsList().add(setup);
         }
-        StepResult step = result.getStepResultsList().getLast();
+        addFailure(result.getStepResultsList().getLast(), cause);
+        return result;
+    }
+
+    // Also used by a step for the exception that ends it, so its listeners see the failure in the step result
+    static void addFailure(StepResult step, RuntimeException cause) {
         if (step.getActionResultsList() == null) {
             step.setActionResultsList(new LinkedList<>());
         }
@@ -49,7 +57,6 @@ public final class ScenarioFailure {
         Map<String, String> content = new LinkedHashMap<>();
         content.put("exception", cause.getClass().getName());
         step.getActionResultsList().add(new ActionResult().additional(Status.Failed, message, content));
-        return result;
     }
 
 }

@@ -2,6 +2,7 @@ package com.equbik.dsat.api.results;
 
 import com.equbik.dsat.api.Status;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.*;
 
 import java.util.LinkedList;
@@ -16,7 +17,7 @@ import java.util.LinkedList;
 @NoArgsConstructor
 @AllArgsConstructor
 @Data
-@JsonIgnoreProperties(value = "status", allowGetters = true)
+@JsonIgnoreProperties(value = {"status", "durationMs"}, allowGetters = true)
 public class SuiteResult {
 
     /*
@@ -25,11 +26,24 @@ public class SuiteResult {
 
     private String suiteName;
     private LinkedList<ScenarioResult> scenarioResultsList;
+    private String startTime;
+    private String endTime;
+
+    public SuiteResult(String suiteName, LinkedList<ScenarioResult> scenarioResultsList) {
+        this.suiteName = suiteName;
+        this.scenarioResultsList = scenarioResultsList;
+    }
 
     //Rolled up from the scenarios, see StatusRollUp
     public Status getStatus() {
         return StatusRollUp.of(scenarioResultsList == null ? null
                 : scenarioResultsList.stream().map(ScenarioResult::getStatus).toList());
+    }
+
+    //Computed from the start and the end, see Timing
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Long getDurationMs() {
+        return Timing.millisBetween(startTime, endTime);
     }
 
 }

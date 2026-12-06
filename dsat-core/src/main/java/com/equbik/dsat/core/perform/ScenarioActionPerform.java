@@ -34,6 +34,8 @@ public class ScenarioActionPerform {
     private final ActionRegistry registry;
     private final RunListener listener;
     private final ScenarioResult scenarioResult = new ScenarioResult();
+    // The exception of a step: its step has already recorded it as a Failed action
+    private RuntimeException recorded;
 
     public ScenarioActionPerform(ExecutorSession execution, ExecutableScenario scenario, ScenarioContext context) {
         this(execution, scenario, context, new ActionRegistry());
@@ -63,6 +65,13 @@ public class ScenarioActionPerform {
      **/
     public ScenarioResult getScenarioResult() {
         return scenarioResult;
+    }
+
+    /**
+     * Whether the exception came out of a step, which has recorded it as a Failed action in its result already.
+     **/
+    public boolean hasRecorded(RuntimeException exception) {
+        return recorded != null && recorded == exception;
     }
 
     public void startScenario() {
@@ -106,7 +115,15 @@ public class ScenarioActionPerform {
             Status previous = previousStepResult(stepsResults);
             // Added before it runs, so a step that throws is part of the result
             stepsResults.add(stepAction.getStepResult());
-            stepAction.process(previous);
+            listener.stepStarted(scenario.name(), stepAction.getStepName());
+            try {
+                stepAction.process(previous);
+            } catch (RuntimeException e) {
+                recorded = e;
+                throw e;
+            } finally {
+                listener.stepFinished(stepAction.getStepResult());
+            }
         }
     }
 
