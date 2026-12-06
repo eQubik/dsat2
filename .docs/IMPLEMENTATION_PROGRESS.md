@@ -185,18 +185,22 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 
 ### Judgment calls in step 8 (the doc is silent; check them)
 
-- Version stays `0.2.0`; the groupId change (`com.equbik` -> `com.equbik.dsat`) is a break for anyone using the old
-  artifact. The proposal's snippets in 9.1 still show `com.equbik` and `dsat-cli` / `dsat-executor-restassured`
-  coordinates; they should read `com.equbik.dsat`.
-- The integration tests live in `dsat-dist` (the one module that has everything), not in a separate `dsat-it` module.
-- Tests that read relative paths: the example env says `adapter_path: src/test/resources/example/elements.csv`; the dist
-  tests overwrite it with the absolute path of the extracted file, core tests rely on the module directory.
+- Version was `0.2.0` when step 8 was made; the groupId change (`com.equbik` -> `com.equbik.dsat`) is a break for
+  anyone using the old artifact, so the user decided to bump it: all poms are `0.3.0` now (5.2). The proposal's 9.1
+  snippets read `com.equbik.dsat`, see 5.1 (e).
+- The integration tests live in `dsat-dist` (the one module that has everything), not in a separate `dsat-it` module
+  (settled: excluded, 5.3).
+- Tests that read relative paths: the example env said `adapter_path: src/test/resources/example/elements.csv`, so the
+  dist tests had to overwrite it. Settled (5.2): the example now says `elements.csv` and a relative `adapter_path` is
+  resolved next to the environment file (`Dsat.Builder.resolveAdapterPath`); tests that parse the env from a string
+  (no file) still set the path by hand.
 - The CLI has no `--plugins` flag here (added in step 9); the version flag came later (5.2). `Main-Class` is set only in the shaded jar; `dsat-cli` alone is run
   with `mvn exec:java` or from a user's own project.
 - The old `src/main/resources/META-INF/MANIFEST.MF` (IDE artifact, `Main-Class: com.equbik.Launcher`) was deleted.
-- `README.md` still describes the pre-step-6 classes (`DSAT`, `SuiteActionPerform`); not touched here.
+- `README.md` described the pre-step-6 classes (`DSAT`, `SuiteActionPerform`); settled: rewritten in 5.1 (e).
 - Not done on purpose: publishing (credentials), the release pipeline (deferred by the user), sources/javadoc jars,
-  an ArchUnit test (Enforcer was chosen), `Action` service files (none exist), an annotation processor (8.7, later).
+  an ArchUnit test (Enforcer was chosen; excluded, 5.3), `Action` service files (none exist), an annotation processor
+  (8.7, later).
 
 ## 1d. Step 7 details (commit: see `git log`)
 
@@ -277,13 +281,14 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 - Inline element `id` is optional; `${ref:..}`/outputs need an explicit id. Inline `relatedElement` defaults
   to null, CSV rows keep `""` (bug 3.2#3 untouched).
 - No multi-scenario JSON arrays: one file = one scenario. A directory input is non-recursive, so an `env.json`
-  lying in the same directory would be read as a scenario.
+  lying in the same directory would be read as a scenario (settled: excluded, 5.3).
 - An empty step and missing names are now validation errors at `build()` (before: a runtime
   `StepActionException`). Unknown actions in unskipped or skipped elements alike fail at `build()`.
 - The CLI exit code is 1 when any action failed (before: 0 always), 2 for usage / `DsatException`.
 - `ElementIndex` is storage-only now (`find`, `definedNames`); unmatched names are reported by the planner.
-- `ExecutorRegistry.builtIn()`, `ElementSourceRegistry.builtIn()` and `ActionRegistry.builtIn()` remain for
-  tests; SQLite is no longer in the core registry used by the builder (it comes with `SqlitePlugin`).
+- `ExecutorRegistry.builtIn()`, `ElementSourceRegistry.builtIn()` and `ActionRegistry.builtIn()` remained for
+  tests in step 6; SQLite is no longer in the core registry used by the builder (it comes with `SqlitePlugin`).
+  Superseded in step 8: the `builtIn()` factories are deleted (tests use `testing.BuiltIns`).
 - Not implemented in step 6 (later steps): `pluginDir` (9), `dependsOn`/`tags` handling. Done since in step 7:
   `listener` and the reporters.
 
@@ -621,9 +626,18 @@ Items 1 and 2 are done; they were independent of the rest.
   `LauncherArgumentsTest`, `ShadedJarIT` (manifest entry) and by running the built jar.
 - [ ] EXCLUDED from this implementation, see 5.3. An ArchUnit test (Enforcer was chosen in step 8) and a separate `dsat-it`
   module (integration tests live in `dsat-dist`).
-- [ ] Judgment calls of steps 4, 6, 7 and 8 (sections 1a, 1c, 1d, 1e) are marked "check them" and are not yet confirmed
-  by the user; the proposal's note that 9.1 lists only Selenium and RestAssured in the bundle differs from the decision
-  to add SQLite (1f).
+- [ ] Judgment calls of steps 4, 6, 7 and 8 (sections 1a, 1c, 1d, 1e) were walked through with the user, one by one.
+  CONFIRMED (kept as they are): step 4 (a literal undeclared `$NAME`; the REST url rule for any non-empty value),
+  step 6 (optional inline element id; empty step / missing name fail at `build()`; exit code 1 on a failed action;
+  unknown action fails at `build()` even in skipped elements), step 7 (a throwing scenario does not abort the suite;
+  only `RuntimeException` is caught; an unwritable report is only logged), step 8 (the old `MANIFEST.MF` stays
+  deleted). CHANGED and done: the version is bumped from `0.2.0` to `0.3.0` in every pom (the plug-in API check
+  accepts `0.3.x`, so jars built for `0.2.x` are refused; `mvn clean` is needed once to drop stale jars in `target`),
+  and a relative `adapter_path` of the environment file is resolved next to that file when it exists there (else as
+  before, relative to the working directory); the example env uses `elements.csv` (`DsatBuilderTest`,
+  `ExampleParsingTest`). KEPT FOR NOW, broader decision EXCLUDED (see 5.3): the reporters get the unsubstituted
+  template element. STILL OPEN, to be reviewed last (the user asked to come back to it): the builder package
+  `com.equbik.dsat` (not `com.equbik`). The proposal's 9.1 bundle note was updated for SQLite (1f).
 - [x] Housekeeping: `experiments/` stays untouched (8.6).
 
 ### 5.3 Exclusions (explicitly NOT part of this implementation)
@@ -647,6 +661,9 @@ Decided by the user. Do not start these, and do not pick them up as a "next item
   change the directory scanning or the scenario file format here.
 - 5.2 Step 8 leftovers: an ArchUnit test (Maven Enforcer `bannedDependencies` plus `CoreClasspathTest` already enforce
   the layering) and a separate `dsat-it` module (the integration tests stay in `dsat-dist`). Do not add them here.
+- 5.2 What a reporter / `RunListener` receives: today the unsubstituted template element, so secrets (`${env:..}`) stay
+  out of reports. The broader decision (what the reports and listeners should carry: substituted values, masking,
+  per-report options) is left to a different implementation; do not change it here.
 
 ### 5.4 Reports: durations and step events (done)
 

@@ -2,7 +2,7 @@
 ## Complete Project Analysis & Roadmap
 
 **Last Updated:** November 28, 2026  
-**Version:** 0.2.0  
+**Version:** 0.3.0  
 **Author:** Emil Vasilyev  
 **Status:** Active Development  
 **Verified against:** source at commit `6a14927` (by reading the code; the suite was not executed for this review)

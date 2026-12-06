@@ -291,6 +291,22 @@ class DsatBuilderTest {
     }
 
     @Test
+    void relativeAdapterPathIsTakenRelativeToTheEnvironmentFile() throws IOException {
+        write("elements.csv", "id,scenario,step,name,marker,action_type,code,value,related_element\n"
+                + "1,mixed,st,stored,m,Stub,,,\n");
+        Path env = write("env.json", "{\"executor\": {\"s\": {\"type\": \"stub\"}}, \"adapter\": {\"adapter\": \"csv\", "
+                + "\"adapter_path\": \"elements.csv\"}, \"reports\": []}");
+        ScenarioDefinition scenario = new ScenarioDefinition("mixed", null, new ExecutorRef(null), null,
+                List.of(new StepDefinition("st", List.of(new ElementRef("stored")), Map.of())),
+                null, null, null, null);
+
+        RunResult result = Dsat.builder().discovery(false).plugin(new TestPlugin())
+                .action("stub", "Stub", ctx -> ActionResult.success()).env(env).scenario(scenario).build().run();
+
+        assertEquals(Status.Success, result.status());
+    }
+
+    @Test
     void elementsOfTheStorageAndInlineElementsCanBeMixed() throws IOException {
         Path elements = write("elements.csv", "id,scenario,step,name,marker,action_type,code,value,related_element\n"
                 + "1,mixed,st,stored,m,Stub,,,\n");

@@ -29,9 +29,11 @@ import com.equbik.dsat.core.plugins.PluginListing;
 import com.equbik.dsat.core.reports.CompositeRunListener;
 import com.equbik.dsat.core.reports.ReporterRegistry;
 import com.equbik.dsat.core.services.JSONParser;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedList;
@@ -361,7 +363,28 @@ public final class Dsat implements AutoCloseable {
             if (environment == null) {
                 throw new DsatException("Can't parse the environment file '" + env + "'");
             }
+            resolveAdapterPath(environment);
             return environment;
+        }
+
+        // A relative adapter_path is taken relative to the environment file when the file is there; else it stays as
+        // written (relative to the working directory, as before). A "jdbc:sqlite:" path is left alone
+        private void resolveAdapterPath(Environment environment) {
+            Environment.Adapter adapter = environment.getAdapter();
+            if (adapter == null || !(adapter.getRaw() instanceof ObjectNode node)
+                    || node.get("adapter_path") == null || !node.get("adapter_path").isTextual()) {
+                return;
+            }
+            String text = node.get("adapter_path").asText();
+            try {
+                Path path = Path.of(text);
+                Path beside = env.toAbsolutePath().resolveSibling(path);
+                if (!path.isAbsolute() && Files.exists(beside)) {
+                    node.put("adapter_path", beside.normalize().toString());
+                }
+            } catch (InvalidPathException e) {
+                // not a file path (e.g. a JDBC URL): nothing to resolve
+            }
         }
 
         private List<ScenarioDefinition> loadScenarios(ScenarioSourceRegistry sources) {

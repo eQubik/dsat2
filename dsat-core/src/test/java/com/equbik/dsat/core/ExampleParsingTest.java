@@ -24,8 +24,7 @@ class ExampleParsingTest {
 
         assertNotNull(environment);
         assertEquals("csv", environment.getAdapter().getType());
-        assertEquals("src/test/resources/example/elements.csv",
-                environment.getAdapter().getRaw().get("adapter_path").asText());
+        assertEquals("elements.csv", environment.getAdapter().getRaw().get("adapter_path").asText());
         assertEquals("selenium", environment.getExecutor().get("selenium").getType());
         assertEquals("restassured", environment.getExecutor().get("restassured").getType());
         assertEquals("http://localhost:8080",
@@ -46,10 +45,10 @@ class ExampleParsingTest {
     }
 
     @Test
-    void adapterPathInTheExampleEnvironmentExistsRelativeToTheProjectRoot() {
+    void adapterPathInTheExampleEnvironmentIsRelativeToTheEnvironmentFile() {
         Environment environment = JSONParser.parseEnvironment(ExampleFiles.read("env.json"));
 
-        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of(
+        assertTrue(java.nio.file.Files.exists(ExampleFiles.path("env.json").resolveSibling(
                 environment.getAdapter().getRaw().get("adapter_path").asText())));
     }
 

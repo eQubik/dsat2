@@ -8,7 +8,7 @@
          with dsat-parent (mvn versions:set at the repository root changes both). -->
     <groupId>com.equbik.dsat</groupId>
     <artifactId>dsat-bom</artifactId>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
     <packaging>pom</packaging>
 
     <name>DSAT BOM</name>
