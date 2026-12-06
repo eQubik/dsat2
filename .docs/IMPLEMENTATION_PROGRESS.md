@@ -296,7 +296,9 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 - CSV: positional columns as before; the optional 10th column `attributes` is `key=value;key2=value2`
   (key trimmed, value kept as written and may contain `=`, but not `;`; empty pairs ignored; a pair without a
   key or a repeated key fails with the element id and file). Rows without the column have no attributes.
-- SQLite does not read attributes (the doc only specifies the CSV column).
+- SQLite reads the optional `attributes` column (same `key=value;key2=value2` format; a table without the column
+  gives no attributes). The parser is shared: `api.AttributesFormat.parse`; both sources wrap its error with the
+  element id.
 - `ElementIndex`: key (scenario, step, name), the first row wins (as before); a name with no element, or a
   step without an `elements` list, fails at DSAT construction, before any executor opens; all problems are
   reported in one message with scenario, step and the names defined for that step (B4 fixed; before they were
@@ -602,7 +604,7 @@ Items 1 and 2 are done; they were independent of the rest.
   EXCLUDED from this implementation, see 5.3.
 - [x] 9.5d: a throwing action is a Failed result. DONE, see 5.5.
 - [ ] Qualified action names (`selenium:X`) are not implemented.
-- [ ] SQLite element source does not read `attributes` (only the CSV column is specified).
+- [x] SQLite element source reads the optional `attributes` column. DONE, see section 1b (`AttributesFormat`).
 - [ ] CSV-loaded elements have `relatedElement == ""` (not null), so the `relatedElement == null` rules never fire for CSV
   data (pre-existing bug 3.2 #3, left on purpose).
 - [ ] A directory scenario input is non-recursive, so an `env.json` in the same directory is read as a scenario; no

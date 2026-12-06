@@ -2,6 +2,7 @@ package com.equbik.dsat.core.adapters.csv;
 
 import com.equbik.dsat.api.ElementSource;
 import com.equbik.dsat.api.AdapterException;
+import com.equbik.dsat.api.AttributesFormat;
 import com.equbik.dsat.api.Element;
 import com.equbik.dsat.api.Fields;
 import org.apache.commons.csv.CSVFormat;
@@ -13,7 +14,6 @@ import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
@@ -79,30 +79,15 @@ public class CsvElementSource implements ElementSource {
         }
     }
 
-    // "key=value;key2=value2": the key is trimmed, the value is kept as written and may contain '='
     private Map<String, String> parseAttributes(String text, Integer elementId) {
-        Map<String, String> attributes = new LinkedHashMap<>();
-        for (String pair : text.split(";")) {
-            if (pair.isBlank()) {
-                continue;
-            }
-            int separator = pair.indexOf('=');
-            String key = separator < 0 ? "" : pair.substring(0, separator).trim();
-            if (key.isEmpty()) {
-                throw invalidAttributes(elementId, "'" + pair + "' is not key=value");
-            }
-            if (attributes.put(key, pair.substring(separator + 1)) != null) {
-                throw invalidAttributes(elementId, "attribute '" + key + "' is given twice");
-            }
+        try {
+            return AttributesFormat.parse(text);
+        } catch (IllegalArgumentException e) {
+            String message = "CSV Mapping skipped due to: element id " + elementId + " in " + csvFile
+                    + ": invalid attributes, " + e.getMessage();
+            logger.warning(message);
+            throw new AdapterException(message);
         }
-        return attributes;
-    }
-
-    private AdapterException invalidAttributes(Integer elementId, String reason) {
-        String message = "CSV Mapping skipped due to: element id " + elementId + " in " + csvFile
-                + ": invalid attributes, " + reason;
-        logger.warning(message);
-        return new AdapterException(message);
     }
 
     private CSVFormat getFormat() {

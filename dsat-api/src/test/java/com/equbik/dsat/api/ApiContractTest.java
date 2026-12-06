@@ -66,6 +66,19 @@ class ApiContractTest {
     }
 
     @Test
+    void attributesFormatParsesPairsAndRejectsBadOnes() {
+        Map<String, String> parsed = AttributesFormat.parse(" key = a=b c ;;other=");
+
+        assertEquals(" a=b c ", parsed.get("key"));
+        assertEquals("", parsed.get("other"));
+        assertTrue(AttributesFormat.parse(null).isEmpty());
+        assertTrue(AttributesFormat.parse("").isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> AttributesFormat.parse("justtext"));
+        assertThrows(IllegalArgumentException.class, () -> AttributesFormat.parse("=v"));
+        assertThrows(IllegalArgumentException.class, () -> AttributesFormat.parse("k=1;k=2"));
+    }
+
+    @Test
     void noArgElementAlsoHasEmptyAttributes() {
         assertTrue(new Element().getAttributes().isEmpty());
         assertTrue(new Element().attribute("x").isEmpty());

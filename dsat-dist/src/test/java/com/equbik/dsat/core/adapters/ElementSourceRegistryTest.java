@@ -87,6 +87,35 @@ class ElementSourceRegistryTest {
     }
 
     @Test
+    void dbTypeReadsTheOptionalAttributesColumn() throws SQLException {
+        String path = createDb("auto_elements");
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + path); Statement s = c.createStatement()) {
+            s.execute("ALTER TABLE auto_elements ADD COLUMN attributes TEXT");
+            s.execute("UPDATE auto_elements SET attributes = 'expected=200; ignoreCase=true' WHERE id = 1");
+        }
+
+        List<Element> elements = read(BuiltIns.elementSources(), env("{\"adapter\": \"db\", \"adapter_path\": \"" + path + "\"}"));
+
+        assertEquals(List.of("expected", "ignoreCase"), List.copyOf(elements.get(0).getAttributes().keySet()));
+        assertEquals("200", elements.get(0).attribute("expected").orElseThrow());
+        assertTrue(elements.get(1).getAttributes().isEmpty());
+    }
+
+    @Test
+    void dbTypeRejectsInvalidAttributesNamingTheElement() throws SQLException {
+        String path = createDb("auto_elements");
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + path); Statement s = c.createStatement()) {
+            s.execute("ALTER TABLE auto_elements ADD COLUMN attributes TEXT");
+            s.execute("UPDATE auto_elements SET attributes = 'k=1;k=2' WHERE id = 2");
+        }
+
+        com.equbik.dsat.api.AdapterException e = assertThrows(com.equbik.dsat.api.AdapterException.class,
+                () -> read(BuiltIns.elementSources(), env("{\"adapter\": \"db\", \"adapter_path\": \"" + path + "\"}")));
+
+        assertTrue(e.getMessage().contains("element id 2") && e.getMessage().contains("'k'"), e.getMessage());
+    }
+
+    @Test
     void dbTypeReadsTheConfiguredTable() throws SQLException {
         String path = createDb("my_elements");
 

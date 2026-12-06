@@ -2,12 +2,14 @@ package com.equbik.dsat.sqlite;
 
 import com.equbik.dsat.api.ElementSource;
 import com.equbik.dsat.api.AdapterException;
+import com.equbik.dsat.api.AttributesFormat;
 import com.equbik.dsat.api.Element;
 import com.equbik.dsat.api.Fields;
 
 import java.sql.*;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Logger;
 
 /**
@@ -22,6 +24,7 @@ public class SqliteElementSource implements ElementSource {
      */
 
     private static final Logger logger = Logger.getLogger(SqliteElementSource.class.getName());
+    private static final String ATTRIBUTES_COLUMN = "attributes";
     private final String jdbcURL;
     private final String tableName;
 
@@ -43,6 +46,7 @@ public class SqliteElementSource implements ElementSource {
     }
 
     private List<Element> getElementsListFromDB(ResultSet resultSet) throws SQLException{
+        boolean hasAttributes = hasColumn(resultSet.getMetaData(), ATTRIBUTES_COLUMN);
         List<Element> elementsList = new LinkedList<>();
         while (resultSet.next()) {
             Element element = new Element();
@@ -55,9 +59,33 @@ public class SqliteElementSource implements ElementSource {
             element.setCode(resultSet.getString(Fields.code.toString()));
             element.setValue(resultSet.getString(Fields.value.toString()));
             element.setRelatedElement(resultSet.getString(Fields.related_element.toString()));
+            if (hasAttributes) {
+                element.setAttributes(parseAttributes(resultSet.getString(ATTRIBUTES_COLUMN), element.getId()));
+            }
             elementsList.add(element);
         }
         return elementsList;
+    }
+
+    // The optional column "attributes" holds key=value pairs separated by ';', as in the CSV source
+    private static boolean hasColumn(ResultSetMetaData metaData, String column) throws SQLException {
+        for (int i = 1; i <= metaData.getColumnCount(); i++) {
+            if (column.equalsIgnoreCase(metaData.getColumnLabel(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Map<String, String> parseAttributes(String text, Integer elementId) {
+        try {
+            return AttributesFormat.parse(text);
+        } catch (IllegalArgumentException e) {
+            String message = "SQLite Mapping skipped due to: element id " + elementId + " in table " + tableName
+                    + ": invalid attributes, " + e.getMessage();
+            logger.warning(message);
+            throw new AdapterException(message);
+        }
     }
 
 }
