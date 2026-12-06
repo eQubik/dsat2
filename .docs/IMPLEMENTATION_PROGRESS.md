@@ -46,7 +46,7 @@ dependency upgrade of section 5.0 item 2 (`mvn clean verify` green).
   `<artifactId>-<version>-plugin.jar` that the build attaches next to each of them (section 5.1 b).
 - `README.md` and the proposal's section 9 snippets were refreshed (section 5.1 e).
 - `LegacyActionContext.service()` still returns `Optional.empty()`; nothing writes to `SuiteContext` automatically.
-- `src/main/resources/scenarios` holds gitignored local data; the experiments code lives in the top-level
+- `src/main/resources/scenarios` (gitignored local data) no longer exists; the experiments code lives in the top-level
   `experiments/` directory, outside every module (8.6).
 - The proposal said 9.1 lists only Selenium and RestAssured for the bundle; the user decided in step 9 to add SQLite
   too (section 1f).
@@ -403,8 +403,8 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 
 - Do not touch `experiments/` (decision 8.6; the user moved it to the repository root in the step 8 commit, it is
   outside every module). The staged deletion of `experiments/Main.java` went into that commit.
-- The gitignored local data under `src/main/resources/scenarios` still uses numeric action codes and
-  needs a one-time conversion to names.
+- The gitignored local data under `src/main/resources/scenarios` (numeric action codes) is gone from the repository,
+  nothing to convert (5.2).
 - Commit per step with the trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`;
   use `git add <paths>; git commit -m ... -- <paths>` so the staged `Main.java` deletion stays out.
 - Keep CRLF in docs and sources; use edit/create tools; `core.autocrlf=true`.
@@ -501,8 +501,8 @@ Items 1 and 2 are done; they were independent of the rest.
 
 ### 5.1 Candidates named in the prompt
 
-- [ ] (a) Release pipeline: CI that builds, deploys to GitHub Packages and attaches the `dsat-dist` jar to a release per
-  tag. Deferred to the very end (the user's call). Only `distributionManagement` (server id `github`,
+- [ ] (a) EXCLUDED from this implementation, see 5.3. Release pipeline: CI that builds, deploys to GitHub Packages and
+  attaches the `dsat-dist` jar to a release per tag. Deferred to the very end (the user's call). Only `distributionManagement` (server id `github`,
   `https://maven.pkg.github.com/eQubik/dsat2`) exists. Not done on purpose: publishing (credentials), sources/javadoc jars.
 - [x] (b) Real plug-in jars usable in the `plugins/` folder. DONE (not committed yet). Decision: a fat jar per plug-in
   (the "library jars are rejected" rule of step 9 stays). New `plugins/pom.xml` (`dsat-plugins-parent`, between
@@ -592,9 +592,11 @@ Items 1 and 2 are done; they were independent of the rest.
 
 - [ ] `LegacyActionContext.service()` returns `Optional.empty()`; nothing writes to `SuiteContext` automatically
   (sharing across scenarios must go through `scenario.suite()`).
-- [ ] The gitignored local data under `src/main/resources/scenarios` still uses numeric action codes and needs a
-  one-time conversion to action names.
-- [ ] Scenario fields `dependsOn` / `tags` are read but not handled.
+- [x] The gitignored local data under `src/main/resources/scenarios` used numeric action codes. NOT APPLICABLE: the
+  folder (and the top-level `src/`) no longer exists in the repository, so there is no data to convert. The scenario
+  files that exist (`dsat-core/src/test/resources/example`, `docker/example`) already use action names, and
+  `JsonScenarioSourcePlugin` reads `action` as a name. If old local data turns up, rewrite its codes to names by hand.
+- [ ] EXCLUDED from this implementation, see 5.3. Scenario fields `dependsOn` / `tags` are read but not handled.
 - [ ] Reports: no duration per step/scenario/suite, no per-step events; only the `json` reporter ships.
 - [ ] 9.5d: a throwing action is still turned into `ElementActionException` at element level (the scenario ends at that
   element) instead of "any exception into a Failed result".
@@ -609,7 +611,19 @@ Items 1 and 2 are done; they were independent of the rest.
 - [ ] Judgment calls of steps 4, 6, 7 and 8 (sections 1a, 1c, 1d, 1e) are marked "check them" and are not yet confirmed
   by the user; the proposal's note that 9.1 lists only Selenium and RestAssured in the bundle differs from the decision
   to add SQLite (1f).
-- [ ] Housekeeping: `experiments/` stays untouched (8.6).
+- [x] Housekeeping: `experiments/` stays untouched (8.6).
+
+### 5.3 Exclusions (explicitly NOT part of this implementation)
+
+Decided by the user. Do not start these, and do not pick them up as a "next item", unless the user asks again.
+
+- 5.1 (a) Release pipeline: the CI / GitHub Actions workflow that builds, deploys to GitHub Packages and attaches the
+  `dsat-dist` jar to a release per tag (including an optional PR/push CI workflow, the `.github/` folder, publishing
+  credentials, sources/javadoc jars). The existing `distributionManagement` (server id `github`,
+  `https://maven.pkg.github.com/eQubik/dsat2`) stays as it is. Open questions kept for later: version scheme (manual
+  pom bump or tag-driven), tag format (`v0.2.0`), whether to add a PR/push CI, repo/package visibility.
+- 5.2 Scenario fields `dependsOn` / `tags`: handling them (ordering / skipping by dependency, filtering by tag) is left
+  to a different implementation. They stay read but not handled; do not touch them here.
 
 Rules for whichever item is taken: compiling sub-steps, `mvn test` after each (229 unit tests must not drop), `mvn clean
 verify` at the end (14 integration tests), one pathspec commit per piece of work with the Co-authored-by trailer.
