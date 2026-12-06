@@ -396,7 +396,8 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 2. FIXED in step 3: a `Long` socket/connection timeout caused a `ClassCastException` (and B6 lost the
    first timeout). The example `env.json` has `socket_timeout`/`connection_timeout` = 5000 again.
 3. CSV-loaded elements have `relatedElement == ""` (not null), so the `relatedElement == null`
-   rules never fire for CSV data (they do for SQLite). Left as is on purpose.
+   rules never fire for CSV data (they do for SQLite). Left as is on purpose; to be dropped together with
+   `relatedElement` as part of the context-sharing item (5.2, 5.3).
 4. FIXED in step 4: `Element` is Lombok `@Data`, so `hashCode` covers mutable fields and
    `StaticVariables.isConfigured` keyed by `Element` was fragile. `StaticVariables` is deleted.
 5. FIXED in step 7 (B3): an exception in a scenario used to escape `run()`: no report, no later scenarios. Now the
@@ -593,8 +594,13 @@ Items 1 and 2 are done; they were independent of the rest.
 
 ### 5.2 Other open points found in the document
 
-- [ ] `LegacyActionContext.service()` returns `Optional.empty()`; nothing writes to `SuiteContext` automatically
-  (sharing across scenarios must go through `scenario.suite()`).
+- [ ] EXCLUDED from this implementation, see 5.3. Context sharing: `LegacyActionContext.service()` returns
+  `Optional.empty()`; nothing writes to `SuiteContext` automatically (sharing across scenarios must go through
+  `scenario.suite()`). `relatedElement` (CSV `related_element`) was originally tied to this: it points to the element
+  whose stored result (`element.<id>.id` / `element.<id>.value`) is used by the current one (marker suffix,
+  `SetGlobalHeader` token). It is to be reworked together with context sharing, and `relatedElement` and its handling
+  (`RestActions.prepare`, the `relatedElement == null` rules, the CSV `""` instead of null, pre-existing bug 3.2 #3)
+  are to be dropped as part of that item, not fixed separately. Until then they stay as they are.
 - [x] The gitignored local data under `src/main/resources/scenarios` used numeric action codes. NOT APPLICABLE: the
   folder (and the top-level `src/`) no longer exists in the repository, so there is no data to convert. The scenario
   files that exist (`dsat-core/src/test/resources/example`, `docker/example`) already use action names, and
@@ -605,8 +611,6 @@ Items 1 and 2 are done; they were independent of the rest.
 - [x] 9.5d: a throwing action is a Failed result. DONE, see 5.5.
 - [ ] Qualified action names (`selenium:X`) are not implemented.
 - [x] SQLite element source reads the optional `attributes` column. DONE, see section 1b (`AttributesFormat`).
-- [ ] CSV-loaded elements have `relatedElement == ""` (not null), so the `relatedElement == null` rules never fire for CSV
-  data (pre-existing bug 3.2 #3, left on purpose).
 - [ ] A directory scenario input is non-recursive, so an `env.json` in the same directory is read as a scenario; no
   multi-scenario JSON arrays (one file = one scenario).
 - [ ] Not done on purpose in step 8, may be revisited: an ArchUnit test (Enforcer was chosen), a separate `dsat-it` module
@@ -629,6 +633,9 @@ Decided by the user. Do not start these, and do not pick them up as a "next item
   to a different implementation. They stay read but not handled; do not touch them here.
 - 5.2 Reports: more reporters than the built-in `json` (JUnit XML, Allure, HTML, console summary, ...), in core or as
   plug-ins. The SPI is ready for them (`ReporterPlugin` + `RunListener` with the events of 5.4); none is written here.
+- 5.2 Context sharing (`LegacyActionContext.service()`, automatic `SuiteContext` writes) together with `relatedElement`
+  and its handling: left to a different implementation, as one item. Do not fix the `relatedElement == ""` (CSV) vs
+  null mismatch (3.2 #3) or touch `RestActions.prepare`'s related-element rules here.
 
 ### 5.4 Reports: durations and step events (done)
 
