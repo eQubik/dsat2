@@ -23,7 +23,8 @@ import java.util.stream.Collectors;
 public final class ActionRegistry {
 
     /*
-     * ActionRegistry class resolves an action by its executor type and name only.
+     * ActionRegistry class resolves an action by its executor type and name only; the name may be qualified with
+     * the executor type ("selenium:ClickElement"), which must be the executor of the scenario.
      * (executor, name) is unique: a duplicate from any two sources is an error
      */
 
@@ -64,9 +65,21 @@ public final class ActionRegistry {
         return byExecutor.values().stream().flatMap(actions -> actions.values().stream()).toList();
     }
 
+    /**
+     * Finds an action of the executor. The name may be qualified ("selenium:ClickElement"); the qualifier must
+     * then be the executor itself.
+     **/
     public synchronized Optional<Registered> find(String executor, String name) {
         Map<String, Registered> actions = byExecutor.get(executor);
-        return actions == null ? Optional.empty() : Optional.ofNullable(actions.get(name));
+        if (actions == null || name == null) {
+            return Optional.empty();
+        }
+        int colon = name.indexOf(':');
+        if (colon < 0) {
+            return Optional.ofNullable(actions.get(name));
+        }
+        return name.substring(0, colon).equals(executor)
+                ? Optional.ofNullable(actions.get(name.substring(colon + 1))) : Optional.empty();
     }
 
     public synchronized List<String> names(String executor) {
@@ -75,9 +88,27 @@ public final class ActionRegistry {
     }
 
     /**
+     * The action name without its executor qualifier ("selenium:ClickElement" is "ClickElement").
+     **/
+    public static String plainName(String name) {
+        return name == null ? null : name.substring(name.indexOf(':') + 1);
+    }
+
+    /**
      * Message for an action that cannot be resolved for the given executor type (decision 9.5f).
      **/
     public synchronized String describeUnknown(String executor, String name) {
+        int colon = name == null ? -1 : name.indexOf(':');
+        if (colon >= 0) {
+            String qualifier = name.substring(0, colon);
+            String plain = name.substring(colon + 1);
+            if (!qualifier.equals(executor)) {
+                return "action '" + name + "' is qualified with executor '" + qualifier
+                        + "' but the scenario uses executor '" + executor + "'. Known for '" + executor + "': "
+                        + String.join(", ", names(executor));
+            }
+            return describeUnknown(executor, plain);
+        }
         StringBuilder message = new StringBuilder("unknown action '" + name + "' for executor '" + executor
                 + "'. Known: " + String.join(", ", names(executor)));
         if (name != null && name.matches("\\d+")) {

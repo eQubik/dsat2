@@ -368,7 +368,7 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
     (no more `/null` suffix). POST/PUT bodies are now substituted, which fixes B1.
   - SetGlobalHeader has no rule; the old code-24 token rule was dead and was dropped.
 - Unknown action is detected when the element runs (not at validation, that is step 6); skipped
-  elements are not resolved. Qualified names (`selenium:X`) are not implemented.
+  elements are not resolved. Qualified names (`selenium:X`) were added later, see 5.2.
 - The registry ignores a repeated registration from the same origin and fails on a different one.
 
 ### 3.1a Decisions and judgment calls taken in step 3 (check against the doc)
@@ -609,10 +609,12 @@ Items 1 and 2 are done; they were independent of the rest.
 - [x] Reports: duration per step/scenario/suite and per-step events. DONE, see 5.4. A reporter other than `json` is
   EXCLUDED from this implementation, see 5.3.
 - [x] 9.5d: a throwing action is a Failed result. DONE, see 5.5.
-- [ ] Qualified action names (`selenium:X`) are not implemented.
+- [x] Qualified action names (`selenium:X`). DONE: `ActionRegistry.find` / `describeUnknown` accept `executor:Name` when
+  the qualifier is the scenario's executor (another qualifier is a validation error); `ElementActionPerform` hands
+  actions and providers the element copy with the plain name, so `RestActions.prepare` still sees `GETRequest`.
 - [x] SQLite element source reads the optional `attributes` column. DONE, see section 1b (`AttributesFormat`).
-- [ ] A directory scenario input is non-recursive, so an `env.json` in the same directory is read as a scenario; no
-  multi-scenario JSON arrays (one file = one scenario).
+- [ ] EXCLUDED from this implementation, see 5.3. A directory scenario input is non-recursive, so an `env.json` in the
+  same directory is read as a scenario; no multi-scenario JSON arrays (one file = one scenario).
 - [ ] Not done on purpose in step 8, may be revisited: an ArchUnit test (Enforcer was chosen), a separate `dsat-it` module
   (integration tests live in `dsat-dist`), the CLI has no version flag.
 - [ ] Judgment calls of steps 4, 6, 7 and 8 (sections 1a, 1c, 1d, 1e) are marked "check them" and are not yet confirmed
@@ -636,6 +638,9 @@ Decided by the user. Do not start these, and do not pick them up as a "next item
 - 5.2 Context sharing (`LegacyActionContext.service()`, automatic `SuiteContext` writes) together with `relatedElement`
   and its handling: left to a different implementation, as one item. Do not fix the `relatedElement == ""` (CSV) vs
   null mismatch (3.2 #3) or touch `RestActions.prepare`'s related-element rules here.
+- 5.2 Scenario input: the directory input stays non-recursive (so an `env.json` lying in the same directory is read as
+  a scenario) and a JSON file stays one scenario (no multi-scenario arrays). Left to a different implementation; do not
+  change the directory scanning or the scenario file format here.
 
 ### 5.4 Reports: durations and step events (done)
 

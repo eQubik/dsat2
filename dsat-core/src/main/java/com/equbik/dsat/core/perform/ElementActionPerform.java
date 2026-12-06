@@ -94,6 +94,8 @@ public class ElementActionPerform {
         ActionRegistry.Registered registered = resolve();
         // The template element stays untouched: substitution and prepare work on a copy
         Element substituted = new Substitution(variables, scenario).apply(element);
+        // Actions and providers see the plain name, the qualifier was only needed for resolving
+        substituted.setActionType(ActionRegistry.plainName(substituted.getActionType()));
         try {
             Element prepared = registered.prepare(substituted, context(substituted));
             return registered.factory().get().execute(context(prepared));

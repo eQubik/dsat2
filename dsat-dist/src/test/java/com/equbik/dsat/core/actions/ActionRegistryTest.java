@@ -148,6 +148,38 @@ class ActionRegistryTest {
     }
 
     @Test
+    void qualifiedNameResolvesOnlyForItsOwnExecutor() {
+        ActionRegistry registry = BuiltIns.actions();
+
+        assertTrue(registry.find("selenium", "selenium:ClickElement").isPresent());
+        assertTrue(registry.find("restassured", "restassured:GETRequest").isPresent());
+        assertTrue(registry.find("selenium", "restassured:GETRequest").isEmpty());
+        assertTrue(registry.find("selenium", "selenium:GETRequest").isEmpty());
+        assertEquals("ClickElement", ActionRegistry.plainName("selenium:ClickElement"));
+        assertEquals("ClickElement", ActionRegistry.plainName("ClickElement"));
+    }
+
+    @Test
+    void unknownMessageForAQualifiedNameOfAnotherExecutor() {
+        String message = BuiltIns.actions().describeUnknown("selenium", "restassured:GETRequest");
+
+        assertTrue(message.contains("qualified with executor 'restassured' but the scenario uses executor 'selenium'"),
+                message);
+    }
+
+    @Test
+    void qualifiedActionIsExecutedWithThePlainName() {
+        ActionRegistry registry = new ActionRegistry();
+        registry.register("restassured", "Echo", () -> ctx -> ActionResult.of(Status.Success,
+                ctx.element().getActionType(), Map.of()), "test");
+        ElementActionPerform perform = new ElementActionPerform(new StubExecution("restassured"),
+                element("restassured:Echo"), Map.of(), Status.Success, context(), registry);
+
+        assertEquals(Status.Success, perform.getAction().getStatus());
+        assertEquals("Echo", perform.getAction().getExecutionContent().get("actionInfo"));
+    }
+
+    @Test
     void unknownActionFailsWithScenarioStepAndElementInTheMessage() {
         ElementActionPerform perform = new ElementActionPerform(new StubExecution("restassured"),
                 element("12"), Map.of(), Status.Success, context());
