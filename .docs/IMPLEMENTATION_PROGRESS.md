@@ -411,8 +411,9 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 
 ### 3.3 Housekeeping
 
-- Do not touch `experiments/` (decision 8.6; the user moved it to the repository root in the step 8 commit, it is
-  outside every module). The staged deletion of `experiments/Main.java` went into that commit.
+- `experiments/` is outside every module (decision 8.6; the user moved it to the repository root in the step 8 commit).
+  It is now gitignored and untracked (kept on disk, see 5.2); do not re-add it. The staged deletion of
+  `experiments/Main.java` went into the step 8 commit.
 - The gitignored local data under `src/main/resources/scenarios` (numeric action codes) is gone from the repository,
   nothing to convert (5.2).
 - Commit per step with the trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`;
@@ -457,7 +458,7 @@ plus 14 integration tests). Keep the build rules: dsat-core and dsat-api free of
 (Maven Enforcer), plug-ins depend on dsat-api only, every META-INF/services file merged in the shaded jar. One commit per
 piece of work with the trailer "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>", using a pathspec
 commit (`git add <paths>; git commit -- <paths>`) so that nothing the user changed on their own goes in. Use the edit
-and create tools, keep CRLF. Do not touch experiments/ (decision 8.6). Do not create markdown files except updating
+and create tools, keep CRLF. experiments/ is gitignored and untracked, keep it on disk and do not re-add it (5.2). Do not create markdown files except updating
 .docs\IMPLEMENTATION_PROGRESS.md. Ask me before deviating from the doc and about what the doc leaves open.
 ```
 
@@ -639,7 +640,9 @@ Items 1 and 2 are done; they were independent of the rest.
   `ExampleParsingTest`). KEPT FOR NOW, broader decision EXCLUDED (see 5.3): the reporters get the unsubstituted
   template element. The builder package `com.equbik.dsat` (not `com.equbik`) was reviewed last and CONFIRMED: it stays.
   The proposal's 9.1 bundle note was updated for SQLite (1f). Item closed.
-- [x] Housekeeping: `experiments/` stays untouched (8.6).
+- [x] Housekeeping: `experiments/` is excluded from git and no longer tracked, but kept on disk. Done with
+  `git rm -r --cached experiments` plus a `/experiments/` entry in `.gitignore`; the files were not deleted. This
+  supersedes "stays untouched" (8.6).
 
 ### 5.3 Exclusions (explicitly NOT part of this implementation)
 

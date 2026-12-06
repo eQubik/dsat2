@@ -21,3 +21,4 @@ chrome-win64/
 /src/main/resources/scenarios/*.json
 /src/main/resources/scenarios/*.csv
 /results
+/experiments/
