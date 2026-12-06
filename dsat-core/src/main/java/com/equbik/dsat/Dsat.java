@@ -63,19 +63,10 @@ public final class Dsat implements AutoCloseable {
     // Name each scenario inside a single suite(to control the flow)
 
     //TODO
-    // Execution status(exit/continue), remove hard exceptions
-
-    //TODO
-    // Flag to exit/continue scenario if element action fails
-
-    //TODO
     // Check if Global Thread sleep no longer holds failed execution
 
     //TODO
     // Comment elements
-
-    //TODO
-    // Queue instead of list for parallel execution
 
     //TODO
     // Post Job to be described in scenario
