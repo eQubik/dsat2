@@ -1,5 +1,6 @@
 package com.equbik.dsat.core.pipeline;
 
+import com.equbik.dsat.DsatException;
 import com.equbik.dsat.ValidationException;
 import com.equbik.dsat.api.ElementRef;
 import com.equbik.dsat.api.ElementSource;
@@ -144,8 +145,9 @@ class ScenarioPlannerTest {
     void aMissingAdapterFailsOnlyWhenAStoredNameIsNeeded() {
         ScenarioPlanner planner = planner("{\"executor\": {\"api\": {\"type\": \"restassured\"}}}");
 
-        assertThrows(AdapterConfigException.class,
+        DsatException e = assertThrows(DsatException.class,
                 () -> planner.plan(List.of(scenario("s", "api", step("st", new ElementRef("a"))))));
+        assertInstanceOf(AdapterConfigException.class, e.getCause());
     }
 
     @Test

@@ -104,6 +104,18 @@ class ElementLoadingTest {
     }
 
     @Test
+    void anInvalidRowIsAnAdapterExceptionNamingTheFileAndTheRecord() throws IOException {
+        AdapterException notNumber = assertThrows(AdapterException.class,
+                () -> load("1,s,st,a,m,ClickElement,,,\nx,s,st,a,m,ClickElement,,,\n"));
+        AdapterException tooShort = assertThrows(AdapterException.class, () -> load("1,s,st,a\n"));
+
+        assertTrue(notNumber.getMessage().contains("record 2") && notNumber.getMessage().contains("elements.csv")
+                && notNumber.getMessage().contains("'x'"), notNumber.getMessage());
+        assertTrue(tooShort.getMessage().contains("record 1") && tooShort.getMessage().contains("4 columns"),
+                tooShort.getMessage());
+    }
+
+    @Test
     void rowsWithoutTheAttributesColumnHaveNoAttributes() {
         assertTrue(loadExample().stream().allMatch(e -> e.getAttributes().isEmpty()));
     }

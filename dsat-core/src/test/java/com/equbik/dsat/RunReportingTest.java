@@ -362,6 +362,52 @@ class RunReportingTest {
     }
 
     @Test
+    void anAssertionErrorFromAnActionIsAFailedActionAndTheNextScenarioStillRuns() throws IOException {
+        RunResult result = Dsat.builder().discovery(false).plugin(new StubPlugin(false))
+                .action("stub", "Ok", ctx -> ActionResult.success())
+                .action("stub", "Assert", ctx -> {
+                    throw new AssertionError("expected 1 but was 2");
+                })
+                .env(env("[]"))
+                .scenario(scenario("one", "s", "Ok", "Assert", "Ok"))
+                .scenario(scenario("two", "s", "Ok")).build().run();
+
+        assertEquals(1, result.exitCode());
+        assertEquals(2, result.scenarioResults().size());
+        List<com.equbik.dsat.api.results.ActionResult> actions =
+                result.scenarioResults().get(0).getStepResultsList().get(0).getActionResultsList();
+        assertEquals(Status.Failed, actions.get(1).getStatus());
+        assertEquals("expected 1 but was 2", actions.get(1).getExecutionContent().get("actionInfo"));
+        assertEquals("java.lang.AssertionError", actions.get(1).getExecutionContent().get("exception"));
+        assertEquals(Status.Skipped, actions.get(2).getStatus());
+        assertEquals(Status.Success, result.scenarioResults().get(1).getStatus());
+    }
+
+    @Test
+    void anOtherErrorEndsTheRunButTheReportShowsWhereItStopped() throws IOException {
+        Recorder recorder = new Recorder();
+        Dsat dsat = Dsat.builder().discovery(false).plugin(new StubPlugin(false))
+                .action("stub", "Ok", ctx -> ActionResult.success())
+                .action("stub", "Link", ctx -> {
+                    throw new LinkageError("broken");
+                })
+                .env(env("[]")).listener(recorder)
+                .scenario(scenario("one", "s", "Ok"))
+                .scenario(scenario("two", "s", "Ok", "Link"))
+                .scenario(scenario("three", "s", "Ok")).build();
+
+        assertThrows(LinkageError.class, dsat::run);
+
+        assertEquals(List.of("suiteStarted [one, two, three]",
+                "actionFinished e0 Success",
+                "scenarioFinished one Success",
+                "actionFinished e0 Success",
+                "scenarioFinished two Failed",
+                "suiteFinished Failed"), recorder.events);
+        assertEquals(2, recorder.suite.getScenarioResultsList().size());
+    }
+
+    @Test
     void aThrowingActionWithoutAMessageIsNamedByItsClass() throws IOException {
         RunResult result = Dsat.builder().discovery(false).plugin(new StubPlugin(false))
                 .action("stub", "Npe", ctx -> {

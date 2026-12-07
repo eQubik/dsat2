@@ -1,7 +1,6 @@
 package com.equbik.dsat.cli;
 
 import com.equbik.dsat.Dsat;
-import com.equbik.dsat.DsatException;
 import com.equbik.dsat.core.plugins.CodeSources;
 
 import java.nio.file.Files;
@@ -97,8 +96,9 @@ public class Launcher {
             dsat = Dsat.builder().env(positional.get(0))
                     .scenarios(positional.subList(1, positional.size()).toArray(new String[0]))
                     .pluginDir(pluginDir).startupListing(System.out::println).build();
-        } catch (DsatException | IllegalStateException e) {
-            System.err.println(e.getMessage());
+        } catch (RuntimeException e) {
+            // Set-up failures (DsatException, a source or plug-in that throws) are exit 2; 1 is for failed actions
+            System.err.println(e.getMessage() == null ? e.getClass().getName() : e.getMessage());
             System.exit(2);
             return;
         }

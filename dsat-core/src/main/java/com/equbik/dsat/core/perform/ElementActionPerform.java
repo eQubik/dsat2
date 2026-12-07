@@ -99,9 +99,10 @@ public class ElementActionPerform {
         try {
             Element prepared = registered.prepare(substituted, context(substituted));
             return registered.factory().get().execute(context(prepared));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | AssertionError e) {
             // An action may throw instead of returning failed(...): the same Failed result (9.5d), the next
-            // elements are skipped. A name that does not resolve or a placeholder that does not substitute still
+            // elements are skipped. AssertionError is what assertion libraries throw, so it is a failed check;
+            // other Errors escape. A name that does not resolve or a placeholder that does not substitute still
             // throws above: they are not the action's failure
             logger.warning("Action " + action + " threw " + e.getClass().getName() + ": " + e.getMessage());
             String message = e.getMessage() == null ? e.getClass().getName() : e.getMessage();

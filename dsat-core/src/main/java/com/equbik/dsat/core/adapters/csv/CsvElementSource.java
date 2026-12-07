@@ -56,26 +56,41 @@ public class CsvElementSource implements ElementSource {
         try (Reader reader = new FileReader(csvFile, StandardCharsets.UTF_8);
              CSVParser csvParser = new CSVParser(reader, getFormat())) {
             for (CSVRecord csvRecord : csvParser) {
-                Integer id = Integer.parseInt(csvRecord.get(0));
-                String scenario = csvRecord.get(1);
-                String step = csvRecord.get(2);
-                String name = csvRecord.get(3);
-                String marker = csvRecord.get(4);
-                String code = csvRecord.get(6);
-                String value = csvRecord.get(7);
-                String relatedElement = csvRecord.get(8);
-                String actionType = csvRecord.get(5);
-
-                Element element = new Element(id, scenario, step, name, marker, actionType, code, value, relatedElement);
-                if (csvRecord.isSet(ATTRIBUTES_COLUMN)) {
-                    element.setAttributes(parseAttributes(csvRecord.get(ATTRIBUTES_COLUMN), id));
-                }
-                elementsList.add(element);
+                elementsList.add(parseRecord(csvRecord));
             }
             return elementsList;
         } catch (IOException e) {
             logger.warning("CSV Mapping skipped due to: " + e.getMessage());
             throw new AdapterException("CSV Mapping skipped due to: " + e.getMessage());
+        }
+    }
+
+    private Element parseRecord(CSVRecord csvRecord) {
+        try {
+            Integer id = Integer.parseInt(csvRecord.get(0));
+            String scenario = csvRecord.get(1);
+            String step = csvRecord.get(2);
+            String name = csvRecord.get(3);
+            String marker = csvRecord.get(4);
+            String code = csvRecord.get(6);
+            String value = csvRecord.get(7);
+            String relatedElement = csvRecord.get(8);
+            String actionType = csvRecord.get(5);
+
+            Element element = new Element(id, scenario, step, name, marker, actionType, code, value, relatedElement);
+            if (csvRecord.isSet(ATTRIBUTES_COLUMN)) {
+                element.setAttributes(parseAttributes(csvRecord.get(ATTRIBUTES_COLUMN), id));
+            }
+            return element;
+        } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException e) {
+            String message = "CSV Mapping skipped due to: record " + csvRecord.getRecordNumber() + " of " + csvFile
+                    + " is invalid: " + (e instanceof NumberFormatException
+                    ? "the id '" + csvRecord.get(0) + "' is not a number"
+                    : e instanceof ArrayIndexOutOfBoundsException
+                    ? "it has " + csvRecord.size() + " columns, at least 9 are expected"
+                    : e.getMessage());
+            logger.warning(message);
+            throw new AdapterException(message);
         }
     }
 

@@ -31,7 +31,7 @@ public final class ScenarioFailure {
     /**
      * @param partial what the scenario had done before it ended, or null when nothing ran at all
      **/
-    public static ScenarioResult record(ScenarioResult partial, String scenarioName, RuntimeException cause) {
+    public static ScenarioResult record(ScenarioResult partial, String scenarioName, Throwable cause) {
         ScenarioResult result = partial == null ? new ScenarioResult() : partial;
         result.setScenarioName(scenarioName);
         if (result.getStepResultsList() == null) {
@@ -49,7 +49,7 @@ public final class ScenarioFailure {
     }
 
     // Also used by a step for the exception that ends it, so its listeners see the failure in the step result
-    static void addFailure(StepResult step, RuntimeException cause) {
+    static void addFailure(StepResult step, Throwable cause) {
         if (step.getActionResultsList() == null) {
             step.setActionResultsList(new LinkedList<>());
         }

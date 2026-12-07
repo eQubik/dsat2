@@ -750,7 +750,12 @@ section is the current one.
 
 ### 6.2 Defects confirmed by running
 
-- [ ] **R1. An `AssertionError` thrown by an action ends the whole run. NEEDS A DECISION.**
+- [x] **R1. An `AssertionError` thrown by an action ends the whole run. DONE (suggested fix applied).**
+  Fixed: `ElementActionPerform.invokeAction` catches `RuntimeException | AssertionError` (Failed result, `exception` =
+  class name); other `Error`s still escape, but `Dsat.runScenario` records the partial scenario (`ScenarioFailure`
+  now takes a `Throwable`) into the suite and notifies `scenarioFinished`, so `suiteFinished` and the report show
+  where it stopped. Tests: `RunReportingTest` (`anAssertionErrorFromAnActionIsAFailedAction...`,
+  `anOtherErrorEndsTheRunButTheReportShowsWhereItStopped`). Core: 156 tests pass.
   Where: `ElementActionPerform.invokeAction` and `getAction`, `StepActionPerform.process`,
   `ScenarioActionPerform.executeSteps`, `Dsat.runScenario` all catch `RuntimeException` only. `AssertionError` is an
   `Error`, and it is what AssertJ, Hamcrest, JUnit `assert*` and RestAssured `.then()...` throw, i.e. what an author
@@ -767,7 +772,15 @@ section is the current one.
   How to reproduce: `RunReportingTest`-style, an action registered with
   `.action("stub", "Assert", ctx -> { throw new AssertionError("x"); })` between two passing scenarios.
 
-- [ ] **R2. Element-source and other set-up errors leave the CLI as a stack trace with exit code 1.**
+- [x] **R2. Element-source and other set-up errors leave the CLI as a stack trace with exit code 1. DONE.**
+  Fixed: `ScenarioPlanner.loadElements` wraps a `RuntimeException` of `sources.open` / `source.load` into a
+  `DsatException` naming the adapter type (cause kept); `CsvElementSource` reports a bad row (non-numeric id, fewer
+  than 9 columns) as an `AdapterException` with the file and record number; `Dsat.Builder.registerPlugins` turns the
+  `IllegalArgumentException` of `ActionRegistry.register(Class)` and every `ServiceConfigurationError` (with or
+  without a plug-in folder) into a `DsatException`; `Launcher` prints the message of any `RuntimeException` of
+  `build()` and exits 2. Checked: the shaded jar with a missing CSV prints one line, exit 2. Tests:
+  `ElementLoadingTest.anInvalidRowIsAnAdapterException...`, `ScenarioPlannerTest.aMissingAdapter...` (now a
+  `DsatException` caused by `AdapterConfigException`). Original report:
   Where: `Launcher.main` catches `DsatException | IllegalStateException` around `build()`. `AdapterException` and
   `AdapterConfigException` (`dsat-api`, plain `RuntimeException`s) and whatever a source throws while reading come out
   of `ScenarioPlanner.loadElements` unwrapped.
@@ -788,7 +801,12 @@ section is the current one.
   How to reproduce: `PluginsFolderShadedJarIT`-style process test (exit code and no "Exception in thread"), plus unit
   tests on `Dsat.builder().build()` expecting `DsatException`.
 
-- [ ] **R3. RestAssured state leaks from one scenario into every later one.**
+- [x] **R3. RestAssured state leaks from one scenario into every later one. DONE (small fix; the larger one is open).**
+  Fixed: `RestAssuredSetup` calls `io.restassured.RestAssured.reset()` in the constructor (before it applies its own
+  base URI and timeouts) and in `close()`, so the header of `SetGlobalHeader`, the timeouts and the base URI of one
+  session do not reach the next scenario, `run()` or `Dsat`. Test: `RestAssuredSetupTest`. Still open, together with
+  B12 and the parallel proposal: the session owning a `RequestSpecification` instead of the statics (two sessions at
+  the same time still share them). Original report:
   Where: `RestAssuredSetup` writes the statics `io.restassured.RestAssured.baseURI` and `.config`; `SetGlobalHeader`
   writes `RestAssured.requestSpecification`; `RestAssuredSetup.close()` is empty ("RestAssured state is global").
   Observed: scenario `login` on executor `one` runs `SetGlobalHeader X-Token=secret-of-one`; scenario `other` on

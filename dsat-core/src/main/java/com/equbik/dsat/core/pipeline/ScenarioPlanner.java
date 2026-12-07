@@ -1,5 +1,6 @@
 package com.equbik.dsat.core.pipeline;
 
+import com.equbik.dsat.DsatException;
 import com.equbik.dsat.ValidationException;
 import com.equbik.dsat.api.ElementRef;
 import com.equbik.dsat.api.ElementSource;
@@ -77,8 +78,16 @@ public final class ScenarioPlanner {
     }
 
     private ElementIndex loadElements() {
+        Environment.Adapter adapter = environment.getAdapter();
+        String type = adapter == null ? null : adapter.getType();
         try (ElementSource source = sources.open(environment)) {
             return new ElementIndex(source.load());
+        } catch (DsatException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            // A plug-in can't throw DsatException, so every set-up failure of the source is wrapped here
+            String of = type == null ? "The element source" : "The element source '" + type + "'";
+            throw new DsatException(of + " can't be read: " + e.getMessage(), e);
         }
     }
 

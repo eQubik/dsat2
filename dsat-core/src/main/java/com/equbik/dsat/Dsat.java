@@ -124,8 +124,7 @@ public final class Dsat implements AutoCloseable {
             for (ExecutableScenario scenario : scenarios) {
                 listener.scenarioStarted(scenario.name());
                 String startTime = Timing.now();
-                ScenarioResult result = runScenario(scenario, suiteContext);
-                result.setStartTime(startTime);
+                ScenarioResult result = runScenario(scenario, suiteContext, startTime, scenarioResultsList);                result.setStartTime(startTime);
                 result.setEndTime(Timing.now());
                 scenarioResultsList.add(result);
                 listener.scenarioFinished(result);
@@ -137,7 +136,8 @@ public final class Dsat implements AutoCloseable {
         return new RunResult(suiteResult);
     }
 
-    private ScenarioResult runScenario(ExecutableScenario scenario, SuiteContext suiteContext) {
+    private ScenarioResult runScenario(ExecutableScenario scenario, SuiteContext suiteContext, String startTime,
+                                       List<ScenarioResult> results) {
         ScenarioActionPerform scenarioActions = null;
         try {
             ScenarioContext context = new DefaultScenarioContext(suiteContext);
@@ -153,6 +153,16 @@ public final class Dsat implements AutoCloseable {
             }
             return ScenarioFailure.record(scenarioActions == null ? null : scenarioActions.getScenarioResult(),
                     scenario.name(), e);
+        } catch (Error e) {
+            // An Error still ends the run, but the report shows the scenario and where it stopped
+            logger.warning("Scenario " + scenario.name() + " is aborted by " + e.getClass().getName());
+            ScenarioResult partial = ScenarioFailure.record(
+                    scenarioActions == null ? null : scenarioActions.getScenarioResult(), scenario.name(), e);
+            partial.setStartTime(startTime);
+            partial.setEndTime(Timing.now());
+            results.add(partial);
+            listener.scenarioFinished(partial);
+            throw e;
         }
     }
 
@@ -327,17 +337,22 @@ public final class Dsat implements AutoCloseable {
                             .forEach(provider -> registry.add(provider.get()));
                     ServiceLoader.load(Action.class, loader).stream()
                             .filter(provider -> wanted.test(provider.type()))
-                            .forEach(provider -> actions.register(provider.type()));
+                            .forEach(provider -> registerAction(actions, provider.type()));
                 } catch (ServiceConfigurationError e) {
-                    if (pluginDirectory == null) {
-                        throw e;
-                    }
-                    throw new DsatException("A plug-in of '" + pluginDirectory.directory()
-                            + "' can't be loaded: " + e.getMessage(), e);
+                    String source = pluginDirectory == null ? "the class path" : "'" + pluginDirectory.directory() + "'";
+                    throw new DsatException("A plug-in of " + source + " can't be loaded: " + e.getMessage(), e);
                 }
             }
             plugins.forEach(registry::add);
             actionRegistrations.forEach(registration -> registration.accept(actions));
+        }
+
+        private void registerAction(ActionRegistry actions, Class<? extends Action> type) {
+            try {
+                actions.register(type);
+            } catch (IllegalArgumentException e) {
+                throw new DsatException("Action " + type.getName() + " can't be registered: " + e.getMessage(), e);
+            }
         }
 
         private void listPlugins(CorePluginRegistry registry, ActionRegistry actions) {

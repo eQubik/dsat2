@@ -20,6 +20,8 @@ public class RestAssuredSetup implements Execution {
     private static final Logger logger = Logger.getLogger(RestAssuredSetup.class.getName());
 
     public RestAssuredSetup(String baseUrl, Long socketTimeout, Long connectionTimeout){
+        // RestAssured keeps its settings in statics: start from the defaults so nothing of an earlier session stays
+        io.restassured.RestAssured.reset();
         io.restassured.RestAssured.baseURI = baseUrl;
         logger.info("RestAssured baseURL set to: " + baseUrl);
         setTimeouts(socketTimeout, connectionTimeout);
@@ -32,7 +34,8 @@ public class RestAssuredSetup implements Execution {
 
     @Override
     public void close() {
-        // nothing to release: RestAssured state is global
+        // the statics (base URI, timeouts, headers set by SetGlobalHeader) must not reach the next scenario
+        io.restassured.RestAssured.reset();
     }
 
     private void setTimeouts(Long socketTimeout, Long connectionTimeout){
