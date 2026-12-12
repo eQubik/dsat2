@@ -179,6 +179,7 @@ public final class Dsat implements AutoCloseable {
         private Path pluginDir;
         private Consumer<String> startupListing;
         private Path env;
+        private boolean checkEnvVariables = true;
         private final List<DsatPlugin> plugins = new ArrayList<>();
         private final List<Consumer<ActionRegistry>> actionRegistrations = new ArrayList<>();
         private final List<Object> inputs = new ArrayList<>();
@@ -223,6 +224,17 @@ public final class Dsat implements AutoCloseable {
          **/
         public Builder startupListing(Consumer<String> sink) {
             this.startupListing = sink;
+            return this;
+        }
+
+        /**
+         * On by default: build() reports every {@code ${env:NAME}} of the elements whose variable is not set, next to
+         * the other validation problems. Switch it off when the run happens somewhere else than the build (the
+         * variable is then only needed, and checked, when the element runs). A {@code ${ref:}} that is malformed or
+         * names an element that does not run earlier in the scenario is always reported.
+         **/
+        public Builder checkEnvVariables(boolean enabled) {
+            this.checkEnvVariables = enabled;
             return this;
         }
 
@@ -340,7 +352,8 @@ public final class Dsat implements AutoCloseable {
                     .toList());
             List<ScenarioDefinition> definitions = loadScenarios(scenarioSources);
             List<ExecutableScenario> planned =
-                    new ScenarioPlanner(environment, executors, elementSources, actions).plan(definitions);
+                    new ScenarioPlanner(environment, executors, elementSources, actions, System::getenv,
+                            checkEnvVariables).plan(definitions);
             return new Dsat(environment, executors, actions, planned, new CompositeRunListener(allListeners),
                     pluginDirectory, secrets);
         }

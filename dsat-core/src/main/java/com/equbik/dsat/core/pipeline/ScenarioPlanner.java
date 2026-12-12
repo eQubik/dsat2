@@ -12,16 +12,20 @@ import com.equbik.dsat.api.StepItem;
 import com.equbik.dsat.core.actions.ActionRegistry;
 import com.equbik.dsat.core.adapters.ElementIndex;
 import com.equbik.dsat.core.adapters.ElementSourceRegistry;
+import com.equbik.dsat.core.context.Substitution;
 import com.equbik.dsat.core.executors.ExecutorRegistry;
 import com.equbik.dsat.api.ExecutorException;
 import com.equbik.dsat.api.Element;
 import com.equbik.dsat.core.models.input_models.Environment;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 
@@ -35,7 +39,8 @@ public final class ScenarioPlanner {
     /*
      * ScenarioPlanner class turns the canonical scenarios into executable ones: it chooses the executor, binds
      * every element name (the inline dictionary of the scenario first, the element source second) and checks that
-     * every action exists. Every problem is collected and reported at once, before anything is opened or run.
+     * every action exists. It also checks the explicit placeholders of the elements (${env:}, ${ref:}), see
+     * checkPlaceholders. Every problem is collected and reported at once, before anything is opened or run.
      * The element source is opened only when a name has to be looked up in it
      */
 
@@ -44,13 +49,22 @@ public final class ScenarioPlanner {
     private final ExecutorRegistry executors;
     private final ElementSourceRegistry sources;
     private final ActionRegistry actions;
+    private final Function<String, String> variables;
+    private final boolean checkEnvVariables;
 
     public ScenarioPlanner(Environment environment, ExecutorRegistry executors, ElementSourceRegistry sources,
                            ActionRegistry actions) {
+        this(environment, executors, sources, actions, System::getenv, true);
+    }
+
+    public ScenarioPlanner(Environment environment, ExecutorRegistry executors, ElementSourceRegistry sources,
+                           ActionRegistry actions, Function<String, String> variables, boolean checkEnvVariables) {
         this.environment = environment;
         this.executors = executors;
         this.sources = sources;
         this.actions = actions;
+        this.variables = variables;
+        this.checkEnvVariables = checkEnvVariables;
     }
 
     public List<ExecutableScenario> plan(List<ScenarioDefinition> scenarios) {
@@ -107,7 +121,49 @@ public final class ScenarioPlanner {
         for (StepDefinition step : scenario.steps()) {
             steps.add(plan(scenario, step, dictionary, index, executorType, problems));
         }
+        checkPlaceholders(scenario, steps, problems);
         return problems.size() == before ? new ExecutableScenario(scenario, executorName, executorType, steps) : null;
+    }
+
+    // What the run would abort on at the element, found before anything runs: an environment variable that is not
+    // set (unless the check is switched off), a malformed ${ref:}, and a ${ref:} whose element does not run earlier
+    // in the scenario. The field of a ${ref:} is not checked: an action decides what it stores
+    private void checkPlaceholders(ScenarioDefinition scenario, List<ExecutableStep> steps, List<String> problems) {
+        Set<String> earlier = new HashSet<>();
+        for (ExecutableStep step : steps) {
+            for (Element element : step.elements()) {
+                String where = where(scenario) + ", step '" + step.name() + "', element '" + element.getName() + "'";
+                for (Substitution.Placeholder placeholder : Substitution.placeholders(element)) {
+                    String reason = placeholder.kind().equals("env")
+                            ? unsetVariable(placeholder.name()) : unknownReference(placeholder.name(), earlier);
+                    if (reason != null) {
+                        problems.add(where + ": can't resolve " + placeholder.text() + ": " + reason);
+                    }
+                }
+                if (element.getId() != null) {
+                    earlier.add(String.valueOf(element.getId()));
+                }
+            }
+        }
+    }
+
+    private String unsetVariable(String name) {
+        if (checkEnvVariables && variables.apply(name) == null) {
+            return "environment variable '" + name + "' is not set";
+        }
+        return null;
+    }
+
+    private static String unknownReference(String reference, Set<String> earlier) {
+        int dot = reference.indexOf('.');
+        if (dot <= 0 || dot == reference.length() - 1) {
+            return "expected ${ref:<element id>.<field>}";
+        }
+        String id = reference.substring(0, dot);
+        if (!earlier.contains(id)) {
+            return "no element with id " + id + " runs earlier in the scenario";
+        }
+        return null;
     }
 
     private ExecutableStep plan(ScenarioDefinition scenario, StepDefinition step, Map<String, Element> dictionary,

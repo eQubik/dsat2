@@ -359,7 +359,8 @@ of a **copy** of the element before `prepare`:
 | `${ref:10.id}` | Output stored by element 10 |
 
 A placeholder that cannot be resolved is a validation error naming scenario/step/element
-(B5). One behaviour needs care: today codes 2/8/13/25 treat `value` as a variable *name*
+(B5). (Done in `ScenarioPlanner`, see R7 in the progress file: `${env:}` that is not set and
+`${ref:}` to an element that does not run earlier; the `<field>` of a `${ref:}` is only known at run time.) One behaviour needs care: today codes 2/8/13/25 treat `value` as a variable *name*
 only if that variable exists, otherwise as a literal. Generic replacement gives the same
 result for these cases, but the characterisation tests in step 0 should pin it.
 

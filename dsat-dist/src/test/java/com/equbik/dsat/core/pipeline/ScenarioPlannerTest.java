@@ -258,4 +258,70 @@ class ScenarioPlannerTest {
         assertEquals(2, planner(TWO_EXECUTORS).plan(List.of(scenario, scenario)).size());
     }
 
+    private ScenarioPlanner planner(Map<String, String> variables, boolean checkEnvVariables) {
+        return new ScenarioPlanner(JSONParser.parseEnvironment(TWO_EXECUTORS), BuiltIns.executors(),
+                new ElementSourceRegistry(), BuiltIns.actions(), variables::get, checkEnvVariables);
+    }
+
+    private static InlineElement withId(Integer id, String name, String marker, String value) {
+        Element element = new Element(id, null, null, name, marker, "GETRequest", "", value, "");
+        return new InlineElement(element);
+    }
+
+    @Test
+    void anEnvironmentVariableThatIsNotSetIsAProblemNamingTheElementUnlessTheCheckIsOff() {
+        ScenarioDefinition scenario = scenario("s", "api", step("st", withId(1, "login", "/x?t=${env:TOKEN}", "")));
+
+        ValidationException e = assertThrows(ValidationException.class,
+                () -> planner(Map.of(), true).plan(List.of(scenario)));
+
+        assertTrue(problems(e).contains("scenario 's', step 'st', element 'login': can't resolve ${env:TOKEN}: "
+                + "environment variable 'TOKEN' is not set"), problems(e));
+        assertEquals(1, planner(Map.of("TOKEN", "t"), true).plan(List.of(scenario)).size());
+        assertEquals(1, planner(Map.of(), false).plan(List.of(scenario)).size());
+    }
+
+    @Test
+    void aReferenceHasToNameAnElementThatRunsEarlierInTheScenario() {
+        ScenarioDefinition scenario = scenario("s", "api",
+                step("one", withId(10, "create", "/users", ""), withId(11, "same-step", "/a/${ref:10.id}", "")),
+                step("two", withId(12, "later-step", "/b/${ref:10.id}/${ref:11.value}", "")));
+
+        assertEquals(1, planner(Map.of(), true).plan(List.of(scenario)).size());
+    }
+
+    @Test
+    void aReferenceToALaterOrUnknownOrItsOwnElementOrAMalformedOneIsReported() {
+        ScenarioDefinition scenario = scenario("s", "api",
+                step("one", withId(10, "first", "/a/${ref:11.id}", ""), withId(11, "second", "/b/${ref:11.id}", ""),
+                        withId(null, "anonymous", "/c", "${ref:99.value}")),
+                step("two", withId(12, "bad", "${ref:nodot}", "${ref:.id} ${ref:12.}")));
+
+        ValidationException e = assertThrows(ValidationException.class,
+                () -> planner(Map.of(), true).plan(List.of(scenario)));
+
+        assertEquals(6, e.problems().size(), problems(e));
+        assertTrue(problems(e).contains("element 'first': can't resolve ${ref:11.id}: no element with id 11 runs "
+                + "earlier in the scenario"), problems(e));
+        assertTrue(problems(e).contains("element 'second': can't resolve ${ref:11.id}"), problems(e));
+        assertTrue(problems(e).contains("element 'anonymous': can't resolve ${ref:99.value}"), problems(e));
+        assertTrue(problems(e).contains("${ref:nodot}: expected ${ref:<element id>.<field>}"), problems(e));
+    }
+
+    @Test
+    void aReferenceProblemIsReportedEvenWhenTheEnvironmentCheckIsOff() {
+        ScenarioDefinition scenario = scenario("s", "api", step("st", withId(1, "a", "${ref:5.id}", "")));
+
+        assertThrows(ValidationException.class, () -> planner(Map.of(), false).plan(List.of(scenario)));
+    }
+
+    @Test
+    void placeholdersAreFoundInTheMarkerValueCodeAndAttributes() {
+        Element element = new Element(1, null, null, "e", "${env:A}", "GETRequest", "${env:B}", "${env:C}", "");
+        element.setAttributes(Map.of("x", "${ref:9.id}"));
+
+        assertEquals(List.of("A", "C", "B", "9.id"), com.equbik.dsat.core.context.Substitution.placeholders(element)
+                .stream().map(com.equbik.dsat.core.context.Substitution.Placeholder::name).toList());
+    }
+
 }

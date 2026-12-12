@@ -139,7 +139,7 @@ class RunReportingTest {
             Element element = new Element();
             element.setName("e" + i);
             element.setMarker("m");
-            element.setValue("BadRef".equals(actions[i]) ? "${ref:nodot}" : "$V");
+            element.setValue("BadRef".equals(actions[i]) ? "${env:DSAT_TEST_VARIABLE_THAT_IS_NOT_SET}" : "$V");
             element.setActionType(actions[i]);
             elements.add(new InlineElement(element));
         }
@@ -151,7 +151,9 @@ class RunReportingTest {
     private Dsat.Builder builder(StubPlugin plugin, String reports) throws IOException {
         return Dsat.builder().discovery(false).plugin(plugin)
                 .action("stub", "Ok", ctx -> ActionResult.success())
-                // Its element has a placeholder that does not substitute: the scenario is aborted before it runs
+                // Its element has a placeholder that does not substitute: the scenario is aborted before it runs.
+                // build() would report it, so that check is off here
+                .checkEnvVariables(false)
                 .action("stub", "BadRef", ctx -> ActionResult.success())
                 .action("stub", "Fail", ctx -> ActionResult.failed("it failed"))
                 .action("stub", "Throw", ctx -> {

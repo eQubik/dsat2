@@ -868,12 +868,22 @@ section is the current one.
   both calls, `driver.quit()` (whatever `quit_driver` says), rethrow. No browser here, so it needs a fake `WebDriver`.
   Fixed: `browser(...)` quits the driver on any failure (regardless of `quit_driver`) and rethrows the original; a
   failing `quit()` is added as suppressed. Covered by `SeleniumBrowserOpenTest` (a `Proxy` fake `WebDriver`).
-- [ ] **R7. Placeholders are checked when the element runs, not at `build()`. NEEDS A DECISION.** Proposal 4.3 and 5.4
+- [x] **R7. Placeholders are checked when the element runs, not at `build()`.** (decided: build-time check of both
+  kinds, with an opt-out for the environment check.) Proposal 4.3 and 5.4
   promise an unresolved placeholder as an up-front validation error (B5). Today a missing `${env:NAME}` or a wrong
   `${ref:<id>.<field>}` aborts the scenario at that element, after the earlier elements had their effects (a POST
   already created data). The step-4 deviation the user agreed to covers only an undeclared `$NAME` staying literal.
   Possible at `build()` in `ScenarioPlanner`: `${env:NAME}` (the environment is known), and that the id of a `${ref:}`
   belongs to an element placed earlier in the same scenario.
+  Fixed: `ScenarioPlanner.checkPlaceholders` goes through the elements of a scenario in run order
+  (`Substitution.placeholders(element)` finds them in the marker, value, code and attribute values) and adds to the
+  `ValidationException` list, naming scenario, step and element: an `${env:NAME}` whose variable is not set; a
+  malformed `${ref:}`; a `${ref:<id>.<field>}` whose id is not that of an element that runs earlier in the same scenario
+  (own id and elements without an id included). Not checked: `<field>` (an action decides what it stores, so a
+  wrong field still aborts at run time) and `$NAME` (stays literal, as agreed). Opt-out:
+  `Dsat.builder().checkEnvVariables(false)` for a build that is not on the machine of the run; the `${ref:}` check
+  has no switch. There is no command-line switch: the CLI builds and runs in one process. The run-time failure stays
+  as the safety net (`RunReportingTest` uses the opt-out to reach it). Covered by `ScenarioPlannerTest`.
 - [ ] **R8. An aborted scenario does not report its remaining elements and steps.** After a returned or thrown failure
   the rest is Skipped and listed (5.5); after an abort (`ElementActionException`: unresolved placeholder, unresolved
   name) the result ends at the failing element. Make the abort path add the Skipped rest too.

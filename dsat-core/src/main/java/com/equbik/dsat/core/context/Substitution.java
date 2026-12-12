@@ -5,8 +5,10 @@ import com.equbik.dsat.api.ElementData;
 import com.equbik.dsat.api.ScenarioContext;
 import com.equbik.dsat.core.perform.exceptions.ElementActionException;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -46,6 +48,35 @@ public class Substitution {
         this.context = context;
         this.environment = Objects.requireNonNull(environment, "environment");
         this.pattern = pattern(this.variables);
+    }
+
+    /**
+     * One ${env:NAME} or ${ref:...} written in an element: the kind ("env" or "ref"), what follows the colon, and the
+     * placeholder as written.
+     **/
+    public record Placeholder(String kind, String name, String text) {
+    }
+
+    /**
+     * The explicit placeholders in the marker, value, code and attribute values of a template, in that order. What
+     * apply(...) would have to resolve, so the planner can check it before the run.
+     **/
+    public static List<Placeholder> placeholders(Element template) {
+        List<String> texts = new ArrayList<>(List.of(
+                Objects.toString(template.getMarker(), ""), Objects.toString(template.getValue(), ""),
+                Objects.toString(template.getCode(), "")));
+        if (template.getAttributes() != null) {
+            template.getAttributes().values().forEach(value -> texts.add(Objects.toString(value, "")));
+        }
+        Pattern explicit = Pattern.compile(EXPLICIT);
+        List<Placeholder> found = new ArrayList<>();
+        for (String text : texts) {
+            Matcher matcher = explicit.matcher(text);
+            while (matcher.find()) {
+                found.add(new Placeholder(matcher.group(1), matcher.group(2), matcher.group()));
+            }
+        }
+        return found;
     }
 
     public Element apply(Element template) {
