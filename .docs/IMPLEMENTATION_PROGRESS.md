@@ -845,10 +845,12 @@ section is the current one.
 
 ### 6.3 Defects found by reading (not executed)
 
-- [ ] **R6. A browser that fails while opening is never quit.** `Selenium.browser(...)` creates the driver, then calls
+- [x] **R6. A browser that fails while opening is never quit.** `Selenium.browser(...)` creates the driver, then calls
   `driver.get(resourceUrl)` and `driver.manage().window().maximize()`. If either throws (bad URL, page-load timeout,
   grid problem) no session is returned, so nothing calls `close()` and the browser process stays. Fix: catch around
   both calls, `driver.quit()` (whatever `quit_driver` says), rethrow. No browser here, so it needs a fake `WebDriver`.
+  Fixed: `browser(...)` quits the driver on any failure (regardless of `quit_driver`) and rethrows the original; a
+  failing `quit()` is added as suppressed. Covered by `SeleniumBrowserOpenTest` (a `Proxy` fake `WebDriver`).
 - [ ] **R7. Placeholders are checked when the element runs, not at `build()`. NEEDS A DECISION.** Proposal 4.3 and 5.4
   promise an unresolved placeholder as an up-front validation error (B5). Today a missing `${env:NAME}` or a wrong
   `${ref:<id>.<field>}` aborts the scenario at that element, after the earlier elements had their effects (a POST

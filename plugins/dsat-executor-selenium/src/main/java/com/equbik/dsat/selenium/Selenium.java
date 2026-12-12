@@ -62,12 +62,26 @@ public class Selenium implements ExecutorPlugin {
         return browser(ChromeLocal.getDriver(), local, waitSec, resourceUrl);
     }
 
-    private SeleniumBrowser browser(WebDriver driver, SeleniumConfig config, long waitSec, String resourceUrl) {
-        SeleniumBrowser browser = new SeleniumBrowser(driver, waitSec, config.isQuitDriver(),
-                config.getHighlight(), config.getSleep());
-        driver.get(resourceUrl);
-        driver.manage().window().maximize();
-        return browser;
+    SeleniumBrowser browser(WebDriver driver, SeleniumConfig config, long waitSec, String resourceUrl) {
+        try {
+            SeleniumBrowser browser = new SeleniumBrowser(driver, waitSec, config.isQuitDriver(),
+                    config.getHighlight(), config.getSleep());
+            driver.get(resourceUrl);
+            driver.manage().window().maximize();
+            return browser;
+        } catch (RuntimeException | Error e) {
+            // No session is returned, so nobody else will close this browser; quit_driver does not apply here
+            quitQuietly(driver, e);
+            throw e;
+        }
+    }
+
+    private void quitQuietly(WebDriver driver, Throwable cause) {
+        try {
+            driver.quit();
+        } catch (RuntimeException | Error e) {
+            cause.addSuppressed(e);
+        }
     }
 
     private List<String> args(SeleniumConfig config) {
