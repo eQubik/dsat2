@@ -249,6 +249,9 @@ class DsatBuilderTest {
                 () -> Dsat.builder().env(write("bad.json", "{not json")).scenario(scenario("a", "s", "x")).build());
         assertTrue(broken.getMessage().contains("Can't parse the environment file"), broken.getMessage());
 
+        DsatException unknownKey = assertThrows(DsatException.class, () -> Dsat.builder()
+                .env(write("unknown.json", "{\"executor\": {}, \"inputs\": {}}")).scenario(scenario("a", "s", "x")).build());
+        assertTrue(unknownKey.getMessage().contains("Unrecognized field \"inputs\""), unknownKey.getMessage());
         Path env = stubEnv();
         DsatException noScenarios = assertThrows(DsatException.class, () -> Dsat.builder().env(env).build());
         assertTrue(noScenarios.getMessage().contains("No scenarios given"), noScenarios.getMessage());

@@ -374,9 +374,14 @@ public final class Dsat implements AutoCloseable {
             } catch (IOException e) {
                 throw new DsatException("Can't read the environment file '" + env + "': " + e.getMessage(), e);
             }
-            Environment environment = JSONParser.parseEnvironment(content);
+            Environment environment;
+            try {
+                environment = JSONParser.parseEnvironment(content);
+            } catch (DsatException e) {
+                throw new DsatException("Can't parse the environment file '" + env + "': " + e.getMessage(), e);
+            }
             if (environment == null) {
-                throw new DsatException("Can't parse the environment file '" + env + "'");
+                throw new DsatException("Can't parse the environment file '" + env + "': it has no content");
             }
             resolveAdapterPath(environment);
             return environment;

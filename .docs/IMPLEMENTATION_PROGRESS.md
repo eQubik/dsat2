@@ -860,11 +860,13 @@ section is the current one.
 - [ ] **R8. An aborted scenario does not report its remaining elements and steps.** After a returned or thrown failure
   the rest is Skipped and listed (5.5); after an abort (`ElementActionException`: unresolved placeholder, unresolved
   name) the result ends at the failing element. Make the abort path add the Skipped rest too.
-- [ ] **R9. The reason an environment file does not parse is lost.** `JSONParser.parseEnvironment` catches everything,
+- [x] **R9. The reason an environment file does not parse is lost.** `JSONParser.parseEnvironment` catches everything,
   logs a warning and returns null; `Dsat.Builder.loadEnvironment` then says only "Can't parse the environment file
   'x'". Confirmed by running with an unknown top-level key: the cause (`Unrecognized field "inputs" ... 3 known
   properties`) is only in the `java.util.logging` output. Fix: let `parseEnvironment` throw and put the message into
   the `DsatException` (the class carries a "TODO To be refactored").
+  Fixed: `parseEnvironment` throws a `DsatException` (Jackson message, cause kept) and `loadEnvironment` appends it:
+  "Can't parse the environment file 'x': Unrecognized field ...". Covered in `DsatBuilderTest`.
 - [ ] **R10. API members that nothing uses.** `ExecutorSession.snapshot()` is never called by core (proposal 4.3 meant
   it for `driverContent` / `connectionContent`); `ActionResult.attachments()` is dropped by `ElementActionPerform`;
   `SuiteDefinition`, `InputRef.options` and `ScenarioActionException` are unused; `ExecutableScenario.executorType` is

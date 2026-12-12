@@ -1,9 +1,11 @@
 package com.equbik.dsat.core.services;
 
+import com.equbik.dsat.DsatException;
 import com.equbik.dsat.core.models.input_models.Environment;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import java.util.logging.Logger;
+import java.io.IOException;
 
 /**
  * Emil Vasilyev
@@ -19,15 +21,14 @@ public class JSONParser {
     //TODO
     // To be refactored
 
-    private static final Logger logger = Logger.getLogger(JSONParser.class.getName());
-
     public static Environment parseEnvironment(String content) {
         ObjectMapper objectMapper = new ObjectMapper();
         try {
             return objectMapper.readValue(content, Environment.class);
-        } catch (Exception e) {
-            logger.warning("Environment is set to Null, whole execution will be skipped: " + e.getMessage());
-            return null;
+        } catch (JsonProcessingException e) {
+            throw new DsatException(e.getOriginalMessage(), e);
+        } catch (IOException e) {
+            throw new DsatException(e.getMessage(), e);
         }
     }
 
