@@ -9,6 +9,7 @@ import com.equbik.dsat.api.Status;
 import com.equbik.dsat.api.legacy.StatusMessage;
 import com.equbik.dsat.api.results.ActionResult;
 import com.equbik.dsat.core.actions.ActionRegistry;
+import com.equbik.dsat.core.context.SecretMasker;
 import com.equbik.dsat.core.context.Substitution;
 import com.equbik.dsat.core.perform.exceptions.ElementActionException;
 
@@ -80,7 +81,7 @@ public class ElementActionPerform {
             throw e;
         }
         result.additional(outcome.status(), outcome.message(), new LinkedHashMap<>(outcome.details()));
-        logger.info("Result is: " + result);
+        logger.info("Result is: " + SecretMasker.of(scenario).mask(result.toString()));
         notifyFinished(outcome);
         return result;
     }
@@ -104,7 +105,8 @@ public class ElementActionPerform {
             // elements are skipped. AssertionError is what assertion libraries throw, so it is a failed check;
             // other Errors escape. A name that does not resolve or a placeholder that does not substitute still
             // throws above: they are not the action's failure
-            logger.warning("Action " + action + " threw " + e.getClass().getName() + ": " + e.getMessage());
+            logger.warning("Action " + action + " threw " + e.getClass().getName() + ": "
+                    + SecretMasker.of(scenario).mask(e.getMessage()));
             String message = e.getMessage() == null ? e.getClass().getName() : e.getMessage();
             return com.equbik.dsat.api.ActionResult.of(Status.Failed, message,
                     Map.of("exception", e.getClass().getName()));

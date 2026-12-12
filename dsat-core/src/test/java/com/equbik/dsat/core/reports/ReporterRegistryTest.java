@@ -5,6 +5,7 @@ import com.equbik.dsat.api.ReportConfig;
 import com.equbik.dsat.api.ReporterPlugin;
 import com.equbik.dsat.api.RunListener;
 import com.equbik.dsat.core.models.input_models.Environment;
+import com.equbik.dsat.core.context.SecretMasker;
 import com.equbik.dsat.api.results.ScenarioResult;
 import com.equbik.dsat.api.results.StepResult;
 import com.equbik.dsat.api.results.ActionResult;
@@ -23,7 +24,6 @@ import java.nio.file.Path;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReporterRegistryTest {
@@ -58,7 +58,7 @@ class ReporterRegistryTest {
         List<RunListener> listeners = ReporterRegistry.builtIn().create(environment("{}"));
 
         assertEquals(1, listeners.size());
-        assertInstanceOf(JsonRunListener.class, listeners.get(0));
+        assertInstanceOf(MaskingRunListener.class, listeners.get(0));
     }
 
     @Test
@@ -124,6 +124,45 @@ class ReporterRegistryTest {
                 "[{\"type\": \"probe\", \"token\": \"${env:TOKEN}\"}]", Map.of(), new java.util.ArrayList<>()));
 
         assertTrue(e.getMessage().contains("Report 'probe': can't resolve ${env:TOKEN}"), e.getMessage());
+    }
+
+    @Test
+    void everyReportIsWrappedForMaskingUnlessItsMaskOptionIsFalse() {
+        SecretMasker masker = new SecretMasker();
+        masker.register("topsecret");
+        List<RunListener> listeners = ReporterRegistry.builtIn().create(
+                environment("{\"reports\": [{\"type\": \"json\"}, {\"type\": \"json\", \"mask\": false}]}"),
+                name -> null, masker);
+
+        assertInstanceOf(MaskingRunListener.class, listeners.get(0));
+        assertInstanceOf(JsonRunListener.class, listeners.get(1));
+    }
+
+    @Test
+    void theMaskOptionMustBeABoolean() {
+        DsatException e = assertThrows(DsatException.class, () -> ReporterRegistry.builtIn()
+                .create(environment("{\"reports\": [{\"type\": \"json\", \"mask\": \"no\"}]}")));
+
+        assertTrue(e.getMessage().contains("'mask' has to be true or false"), e.getMessage());
+    }
+
+    @Test
+    void theJsonReportAcceptsTheMaskOptionAndWritesTheMaskedSuite() throws IOException {
+        SecretMasker masker = new SecretMasker();
+        masker.register("topsecret");
+        List<RunListener> listeners = ReporterRegistry.builtIn().create(environment("{\"reports\": [{\"type\": "
+                + "\"json\", \"mask\": true, \"output\": \"" + dir.toString().replace('\\', '/') + "\"}]}"),
+                name -> null, masker);
+        ActionResult leaked = new ActionResult().standard(Status.Success, "token=topsecret");
+        SuiteResult suite = new SuiteResult("suite-m", new LinkedList<>(List.of(new ScenarioResult("sc",
+                new LinkedList<>(List.of(new StepResult("st", new LinkedList<>(List.of(leaked)))))))));
+
+        listeners.get(0).suiteFinished(suite);
+
+        String written = Files.readString(dir.resolve("suite-m.json"));
+        assertFalse(written.contains("topsecret"), written);
+        assertTrue(written.contains("token=****"), written);
+        assertEquals("token=topsecret", leaked.getExecutionContent().get("actionInfo"), "the run's result is intact");
     }
 
     @Test

@@ -140,6 +140,65 @@ class DsatBuilderTest {
     }
 
     @Test
+    void aSecretFromTheEnvironmentIsMaskedInTheReportUnlessTheReportSaysOtherwise() throws IOException {
+        String secret = System.getenv("PATH");
+        assertNotNull(secret);
+        Path maskedDir = dir.resolve("masked");
+        Path plainDir = dir.resolve("plain");
+        Path env = write("secrets-env.json", "{\"executor\": {\"s\": {\"type\": \"stub\"}}, \"reports\": ["
+                + "{\"type\": \"json\", \"output\": \"" + maskedDir.toString().replace('\\', '/') + "\"},"
+                + "{\"type\": \"json\", \"output\": \"" + plainDir.toString().replace('\\', '/')
+                + "\", \"mask\": false}]}");
+        Element element = element("e", "Echo");
+        element.setMarker("token=${env:PATH}");
+        ScenarioDefinition scenario = new ScenarioDefinition("a", null, new ExecutorRef("s"), null,
+                List.of(new StepDefinition("st", List.of(new InlineElement(element)), null)), null, null, null, null);
+
+        List<String> maskedListener = new ArrayList<>();
+        List<String> rawListener = new ArrayList<>();
+
+        Dsat.builder().discovery(false).plugin(new TestPlugin())
+                .action("stub", "Echo", ctx -> ActionResult.of(Status.Success, ctx.element().getMarker(),
+                        Map.of("seen", ctx.element().getMarker(), "encoded", java.util.Base64.getEncoder()
+                                .encodeToString(ctx.element().getMarker().getBytes(StandardCharsets.UTF_8)))))
+                .listener(new Recorder(maskedListener))
+                .listener(new Recorder(rawListener), false)
+                .env(env).scenario(scenario).build().run();
+
+        assertEquals(1, maskedListener.size());
+        assertFalse(maskedListener.get(0).contains(secret), maskedListener.get(0));
+        assertTrue(maskedListener.get(0).contains("token=****"), maskedListener.get(0));
+        // Base64 of "token=<secret>": the part that depends on the secret alone is masked as well
+        assertFalse(maskedListener.get(0).contains(java.util.Base64.getEncoder()
+                .encodeToString(("token=" + secret).getBytes(StandardCharsets.UTF_8)).substring(8, 24)));
+        assertTrue(rawListener.get(0).contains(secret), "a listener added with masked=false gets the raw values");
+
+        String masked = reportText(maskedDir);
+        String plain = reportText(plainDir);
+        // The report text is JSON, so a secret with backslashes (a Windows PATH) is compared in its escaped form
+        String escaped = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(secret);
+        escaped = escaped.substring(1, escaped.length() - 1);
+        assertFalse(masked.contains(escaped), "the secret is in the masked report");
+        assertTrue(masked.contains("token=****"), masked);
+        assertTrue(plain.contains(escaped), "mask:false keeps the value");
+    }
+
+    // Named, not anonymous: a test below expects the anonymous classes of this file by number
+    private record Recorder(List<String> texts) implements com.equbik.dsat.api.RunListener {
+        @Override
+        public void actionFinished(ActionResult result, Element element) {
+            texts.add(result.message() + result.details());
+        }
+    }
+
+    private static String reportText(Path directory) throws IOException {
+        try (var files = Files.list(directory)) {
+            Path report = files.findFirst().orElseThrow();
+            return new com.fasterxml.jackson.databind.ObjectMapper().readTree(report.toFile()).toString();
+        }
+    }
+
+    @Test
     void buildIsADryRunThatOpensNothing() throws IOException {
         TestPlugin plugin = new TestPlugin();
 

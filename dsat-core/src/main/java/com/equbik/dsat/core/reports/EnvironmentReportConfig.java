@@ -34,10 +34,28 @@ public class EnvironmentReportConfig implements ReportConfig {
 
     private final String type;
     private final JsonNode raw;
+    private final boolean masking;
 
     public EnvironmentReportConfig(Environment.Report entry, Function<String, String> environment) {
         this.type = entry.getType();
         this.raw = resolve(entry.getRaw(), environment);
+        this.masking = masking(raw);
+    }
+
+    // Whether the run hides its secrets in what this report gets ("mask", on unless it is false); core does the
+    // masking itself, the plug-in does not see this
+    public boolean masking() {
+        return masking;
+    }
+    private boolean masking(JsonNode node) {
+        JsonNode value = node.get("mask");
+        if (value == null || value.isNull()) {
+            return true;
+        }
+        if (!value.isBoolean()) {
+            throw new DsatException("Report '" + type + "': 'mask' has to be true or false, not " + value);
+        }
+        return value.asBoolean();
     }
 
     @Override
@@ -57,7 +75,12 @@ public class EnvironmentReportConfig implements ReportConfig {
     @Override
     public <T> T as(Class<T> configClass) {
         try {
-            return MAPPER.treeToValue(raw, configClass);
+            // "mask" is common to all reports and handled here, the plug-in's class does not have to know it
+            JsonNode own = raw.deepCopy();
+            if (own instanceof ObjectNode object) {
+                object.remove("mask");
+            }
+            return MAPPER.treeToValue(own, configClass);
         } catch (JsonProcessingException | IllegalArgumentException e) {
             throw new DsatException("Report '" + type + "' config is not valid: " + e.getMessage());
         }

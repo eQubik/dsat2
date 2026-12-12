@@ -13,6 +13,7 @@ import com.equbik.dsat.core.adapters.ElementSourceRegistry;
 import com.equbik.dsat.core.adapters.csv.CsvElementSourcePlugin;
 import com.equbik.dsat.core.context.DefaultScenarioContext;
 import com.equbik.dsat.core.context.DefaultSuiteContext;
+import com.equbik.dsat.core.context.SecretMasker;
 import com.equbik.dsat.core.executors.ExecutorRegistry;
 import com.equbik.dsat.core.input.ScenarioSourceRegistry;
 import com.equbik.dsat.core.models.input_models.Environment;
@@ -27,6 +28,7 @@ import com.equbik.dsat.core.plugins.CorePluginRegistry;
 import com.equbik.dsat.core.plugins.PluginDirectory;
 import com.equbik.dsat.core.plugins.PluginListing;
 import com.equbik.dsat.core.reports.CompositeRunListener;
+import com.equbik.dsat.core.reports.MaskingRunListener;
 import com.equbik.dsat.core.reports.ReporterRegistry;
 import com.equbik.dsat.core.services.JSONParser;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -81,15 +83,18 @@ public final class Dsat implements AutoCloseable {
     private final List<ExecutableScenario> scenarios;
     private final RunListener listener;
     private final PluginDirectory pluginDirectory;
+    private final SecretMasker secrets;
 
     private Dsat(Environment environment, ExecutorRegistry executorRegistry, ActionRegistry actionRegistry,
-                 List<ExecutableScenario> scenarios, RunListener listener, PluginDirectory pluginDirectory) {
+                 List<ExecutableScenario> scenarios, RunListener listener, PluginDirectory pluginDirectory,
+                 SecretMasker secrets) {
         this.environment = environment;
         this.executorRegistry = executorRegistry;
         this.actionRegistry = actionRegistry;
         this.scenarios = scenarios;
         this.listener = listener;
         this.pluginDirectory = pluginDirectory;
+        this.secrets = secrets;
     }
 
     public static Builder builder() {
@@ -117,6 +122,7 @@ public final class Dsat implements AutoCloseable {
         LinkedList<ScenarioResult> scenarioResultsList = new LinkedList<>();
         suiteResult.setScenarioResultsList(scenarioResultsList);
         SuiteContext suiteContext = new DefaultSuiteContext();
+        suiteContext.put(SecretMasker.KEY, secrets);
         suiteResult.setStartTime(Timing.now());
         listener.suiteStarted(new SuiteInfo(suiteResult.getSuiteName(),
                 scenarios.stream().map(ExecutableScenario::name).toList()));
@@ -176,7 +182,10 @@ public final class Dsat implements AutoCloseable {
         private final List<DsatPlugin> plugins = new ArrayList<>();
         private final List<Consumer<ActionRegistry>> actionRegistrations = new ArrayList<>();
         private final List<Object> inputs = new ArrayList<>();
-        private final List<RunListener> listeners = new ArrayList<>();
+        private final List<ListenerEntry> listeners = new ArrayList<>();
+
+        private record ListenerEntry(RunListener listener, boolean masked) {
+        }
 
         private Builder() {
         }
@@ -226,7 +235,15 @@ public final class Dsat implements AutoCloseable {
          * Listens to the run next to the reports of the environment, e.g. to assert on events in a test.
          **/
         public Builder listener(RunListener listener) {
-            listeners.add(listener);
+            return listener(listener, true);
+        }
+
+        /**
+         * Like {@link #listener(RunListener)}. A listener is given the results with the secrets of the run (values
+         * read from {@code ${env:NAME}}) hidden; {@code masked = false} hands it the raw results.
+         **/
+        public Builder listener(RunListener listener, boolean masked) {
+            listeners.add(new ListenerEntry(listener, masked));
             return this;
         }
 
@@ -316,13 +333,16 @@ public final class Dsat implements AutoCloseable {
             listPlugins(registry, actions);
 
             Environment environment = loadEnvironment();
-            List<RunListener> allListeners = new ArrayList<>(reporters.create(environment));
-            allListeners.addAll(listeners);
+            SecretMasker secrets = new SecretMasker();
+            List<RunListener> allListeners = new ArrayList<>(reporters.create(environment, System::getenv, secrets));
+            allListeners.addAll(listeners.stream()
+                    .map(entry -> entry.masked() ? new MaskingRunListener(entry.listener(), secrets) : entry.listener())
+                    .toList());
             List<ScenarioDefinition> definitions = loadScenarios(scenarioSources);
             List<ExecutableScenario> planned =
                     new ScenarioPlanner(environment, executors, elementSources, actions).plan(definitions);
             return new Dsat(environment, executors, actions, planned, new CompositeRunListener(allListeners),
-                    pluginDirectory);
+                    pluginDirectory, secrets);
         }
 
         private void registerPlugins(CorePluginRegistry registry, ActionRegistry actions,

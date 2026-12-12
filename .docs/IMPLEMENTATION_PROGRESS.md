@@ -667,7 +667,8 @@ Decided by the user. Do not start these, and do not pick them up as a "next item
   the layering) and a separate `dsat-it` module (the integration tests stay in `dsat-dist`). Do not add them here.
 - 5.2 What a reporter / `RunListener` receives: today the unsubstituted template element, so secrets (`${env:..}`) stay
   out of reports. The broader decision (what the reports and listeners should carry: substituted values, masking,
-  per-report options) is left to a different implementation; do not change it here.
+  per-report options) is left to a different implementation; do not change it here. (Later: R4 added masking of
+  `${env:}` values and the per-report `mask` option, and every listener now gets masked copies.)
 
 ### 5.4 Reports: durations and step events (done)
 
@@ -822,17 +823,33 @@ section is the current one.
   How to reproduce: `RestScenarioCharacterisationTest`-style, an `HttpServer` that records request headers, two
   scenarios on two `restassured` entries.
 
-- [ ] **R4. Substituted values, secrets included, are written to the report and the log. NEEDS A DECISION.**
+- [x] **R4. Substituted values, secrets included, are written to the report and the log.** (decided: masking plus a
+  per-report option)
   Where: the listeners get the unsubstituted template element "so secrets are not handed out" (1d, 5.3), but the
   `ActionResult` handed to the same listener is built by the legacy `StatusMessage.getElementAttributes()` from the
   *substituted* element, so `actionInfo` contains its marker. REST results also carry the response body
   (`ResponseVerify`), headers and cookies (`ResponseContent`).
   Observed: marker `/api?token=${env:DSAT_SECRET}` with `DSAT_SECRET=topsecret`: the JSON report contained
   `element marker: /api?token=topsecret`.
-  Also (B14, still open): `ScenarioActionPerform.createStepsMap` and the `StepActionPerform` constructor log the step
+  Also (B14): `ScenarioActionPerform.createStepsMap` and the `StepActionPerform` constructor log the step
   variables at INFO, `ElementActionPerform` logs every result at INFO.
-  Conflict: 5.3 excludes "what a reporter / `RunListener` receives" as a broader decision. This finding shows that the
-  current state does not give the protection that exclusion assumes; do not change it without the user.
+  Fixed: `SecretMasker` (core, `core.context`) is created per `Dsat` build, put into the suite context under
+  `SecretMasker.KEY`, and `Substitution` registers every value it resolves from `${env:NAME}`. Besides the value it
+  learns its trimmed form, each line of a multi-line value, the JSON-escaped, URL-encoded (`+` and `%20`, strict
+  upper/lower case), hex and Base64 forms (standard and URL-safe, padded or not, and the three alignments a Base64
+  text of the value has inside a longer one, so `Basic base64(user:secret)` is caught). Values shorter than 4
+  characters are skipped, Base64 and hex forms shorter than 8, or "1" would garble every text. It is applied
+  - to the INFO "Result is:" line and the "Action threw" warning of `ElementActionPerform`, always;
+  - to every listener of the run through `MaskingRunListener`, which hands the events on with the texts of the
+    results masked, on copies (the results of the run stay as they are). That covers the configured reports (the
+    JSON one and any reporter plug-in, which masks nothing itself) and `Dsat.builder().listener(..)`. Opt-outs: the
+    report entry `"mask": false` (a common property, must be `true`/`false`, removed before the plug-in binds its
+    config class) and `listener(listener, false)`. `RunResult` and the objects of the run are not masked.
+  The step variables log needs nothing: variables are the step's own text, `${env:}` is resolved only in the element
+  copy that the action sees. Limits: a part of the value, a hash or any other derivation of it is not recognised,
+  and a secret is only known from the moment its element is substituted (an earlier event cannot contain it, the
+  final suite result is masked as a whole).
+  Covered by `SecretMaskerTest`, `MaskingRunListenerTest`, `ReporterRegistryTest` and `DsatBuilderTest`.
 
 - [ ] **R5. Actions written against the new API are anonymous in the JSON report. NEEDS A DECISION (report format).**
   Where: `ElementActionPerform.getAction` copies only status, message and details into `results.ActionResult`; that

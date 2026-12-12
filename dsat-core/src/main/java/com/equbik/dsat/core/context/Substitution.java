@@ -83,6 +83,7 @@ public class Substitution {
             if (value == null) {
                 throw failure(element, placeholder, "environment variable '" + name + "' is not set");
             }
+            SecretMasker.of(context).register(value);
             return value;
         }
         int dot = name.indexOf('.');

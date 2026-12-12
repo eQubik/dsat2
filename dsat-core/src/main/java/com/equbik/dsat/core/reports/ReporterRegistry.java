@@ -3,6 +3,7 @@ package com.equbik.dsat.core.reports;
 import com.equbik.dsat.DsatException;
 import com.equbik.dsat.api.ReporterPlugin;
 import com.equbik.dsat.api.RunListener;
+import com.equbik.dsat.core.context.SecretMasker;
 import com.equbik.dsat.core.models.input_models.Environment;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -49,6 +50,12 @@ public final class ReporterRegistry {
     }
 
     public List<RunListener> create(Environment environment, Function<String, String> variables) {
+        return create(environment, variables, new SecretMasker());
+    }
+
+    // The masker is the one of the run: the reports hide the values it learns while the run goes
+    public List<RunListener> create(Environment environment, Function<String, String> variables,
+                                    SecretMasker masker) {
         List<Environment.Report> entries = environment.getReports() == null
                 ? List.of(new Environment.Report(new ObjectMapper().createObjectNode().put("type", "json")))
                 : environment.getReports();
@@ -64,7 +71,9 @@ public final class ReporterRegistry {
                 throw new DsatException(where + " has type '" + entry.getType()
                         + "' with no plug-in. Known types: " + byType.keySet());
             }
-            listeners.add(plugin.create(new EnvironmentReportConfig(entry, variables)));
+            EnvironmentReportConfig config = new EnvironmentReportConfig(entry, variables);
+            RunListener listener = plugin.create(config);
+            listeners.add(config.masking() ? new MaskingRunListener(listener, masker) : listener);
         }
         return listeners;
     }
