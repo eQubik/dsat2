@@ -61,21 +61,6 @@ public final class Dsat implements AutoCloseable {
      * and validates everything, nothing is opened yet; run() executes the scenarios and never exits the JVM.
      */
 
-    //TODO
-    // Remote execution
-
-    //TODO
-    // Name each scenario inside a single suite(to control the flow)
-
-    //TODO
-    // Check if Global Thread sleep no longer holds failed execution
-
-    //TODO
-    // Comment elements
-
-    //TODO
-    // Post Job to be described in scenario
-
     private static final Logger logger = Logger.getLogger(Dsat.class.getName());
     private final Environment environment;
     private final ExecutorRegistry executorRegistry;

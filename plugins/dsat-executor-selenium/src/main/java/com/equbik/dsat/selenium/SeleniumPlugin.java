@@ -6,8 +6,7 @@ import com.equbik.dsat.selenium.actions.SeleniumActions;
 import com.equbik.dsat.selenium.Selenium;
 
 /**
- * The Selenium executor and its actions. It is a plug-in of the same module for now and moves to its own
- * module later (decision 8.1); a user builds the same plug-in against the API.
+ * The Selenium executor and its actions, a plug-in module built against the API like any user plug-in.
  **/
 public class SeleniumPlugin implements DsatPlugin {
 

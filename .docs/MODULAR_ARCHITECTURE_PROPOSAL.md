@@ -639,7 +639,8 @@ What has to be built for each priority:
   (`ServicesResourceTransformer` to merge `META-INF/services`, signature files excluded,
   multi-release entries kept, `Main-Class` set); a CLI in core with arguments and a
   non-zero exit code on failed scenarios; Selenium Manager and a logging binding inside the
-  bundle; CI that attaches the jar to a release for each tag.
+  bundle (not done: the bundle has neither, Selenium Manager is not used and logging is `java.util.logging`, see R11);
+  CI that attaches the jar to a release for each tag.
 - **3 – `plugins/` folder.** A plug-in loader in core (`plugins/*.jar` next to the bundle,
   or a path from `--plugins` / `Dsat.builder().pluginDir(...)`); one `URLClassLoader` for
   all plug-in jars, **parent-first** so API and Selenium types come from the bundle;
@@ -752,7 +753,8 @@ validation with a message naming the element id; it has to be rewritten as `POST
 
 Each scenario opens only the executor it names. The typical mixed flow – create test data
 through the API, then check it in the UI – is two scenarios in one suite; the id created by
-the first is available to the second through the suite context (4.3).
+the first is available to the second through the suite context (4.3). (Not implemented: nothing writes to
+`SuiteContext` automatically, context sharing is excluded, see 5.3 of the progress file.)
 
 A user who never installs the Selenium plug-in never downloads Selenium.
 
@@ -812,9 +814,9 @@ element's text with an expected value, optionally ignoring case.
    public class VerifyText implements Action {
        @Override
        public ActionResult execute(ActionContext ctx) {
-           var browser = ctx.session(SeleniumSession.class);
+           var browser = ctx.session(SeleniumBrowser.class);
            Element element = ctx.element();
-           String actual = browser.find(element.getMarker()).getText();
+           String actual = browser.getDriver().findElement(By.xpath(element.getMarker())).getText();
            boolean ignoreCase = Boolean.parseBoolean(element.attribute("ignoreCase").orElse("false"));
            boolean matches = ignoreCase ? actual.equalsIgnoreCase(element.getValue())
                                         : actual.equals(element.getValue());
@@ -1048,8 +1050,8 @@ my-tests/
 @DsatAction(executor = "selenium", name = "VerifyText")
 public class VerifyText implements Action {
     public ActionResult execute(ActionContext ctx) {
-        var browser = ctx.session(SeleniumSession.class);
-        String actual = browser.find(ctx.element().getMarker()).getText();
+        var browser = ctx.session(SeleniumBrowser.class);
+        String actual = browser.getDriver().findElement(By.xpath(ctx.element().getMarker())).getText();
         return actual.equals(ctx.element().getValue())
                 ? ActionResult.success()
                 : ActionResult.failed("expected '" + ctx.element().getValue() + "', got '" + actual + "'");
@@ -1064,18 +1066,21 @@ Run: `mvn compile exec:java -Dexec.mainClass=com.equbik.dsat.cli.Launcher -Dexec
 or a shaded jar (`mvn package`, `java -jar`), or from a JUnit test through `Dsat.builder()…run()`
 (3.4) asserting `RunResult.exitCode()`. At start-up the framework prints the plug-ins and actions it found.
 
-**Gaps this walk-through exposed** (the snippet uses APIs that do not exist yet):
+**Gaps this walk-through exposed** (written before the build; status now in brackets):
 
 - `ActionResult.success()` / `failed(...)` – today's `ActionResult` only has `standard(...)`
   and `additional(...)`. The helper set is part of the plug-in API and should be designed.
+  [Done: `ActionResult.success()`, `failed(...)`, `of(...)` in `dsat-api`.]
 - `SeleniumSession` (with `find(...)`) – today's `SeleniumBrowser` is half-internal; the
   session must be a stable public type of the Selenium plug-in.
+  [The session type is `SeleniumBrowser` (`getDriver()`, `getWait()`); there is no `SeleniumSession` and no
+  `find(...)`, the snippet above uses the real API.]
 - Core should convert an exception thrown inside `execute` into a `Failed` result, so action
-  authors do not repeat the try/catch of the current actions.
+  authors do not repeat the try/catch of the current actions. [Done, 9.5d.]
 - The example runs without driver paths only if Selenium Manager is adopted (Phase 1 in
-  `PROJECT_OVERVIEW.md`).
+  `PROJECT_OVERVIEW.md`). [Not adopted: `driver` and `chromium` stay mandatory for a local browser.]
 - A forgotten registration must produce `unknown action VerifyText for executor selenium.
-  Known: …`, not a silent no-op.
+  Known: …`, not a silent no-op. [Done, 9.5f.]
 
 ### 10.4 Registration: is editing META-INF required?
 

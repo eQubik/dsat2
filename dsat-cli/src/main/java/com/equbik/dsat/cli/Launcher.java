@@ -70,8 +70,6 @@ public class Launcher {
     }
 
     public static void main(String[] args) {
-        System.setProperty("file.encoding", "UTF-8");
-
         if (args.length == 1 && args[0].equals(VERSION_OPTION)) {
             System.out.println("dsat " + version());
             System.exit(0);

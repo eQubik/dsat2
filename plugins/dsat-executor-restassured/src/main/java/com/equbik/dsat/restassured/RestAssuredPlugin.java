@@ -6,7 +6,7 @@ import com.equbik.dsat.restassured.actions.RestActions;
 import com.equbik.dsat.restassured.RestAssured;
 
 /**
- * The RestAssured executor and its actions (see {@link SeleniumPlugin}).
+ * The RestAssured executor and its actions.
  **/
 public class RestAssuredPlugin implements DsatPlugin {
 

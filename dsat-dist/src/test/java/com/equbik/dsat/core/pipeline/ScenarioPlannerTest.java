@@ -194,7 +194,7 @@ class ScenarioPlannerTest {
                 scenario("s", "api", step("st", inline("a", "Nope"), inline("b", "5"), inline("c", "ClickElement"),
                         inline("d", null))))));
 
-        assertTrue(problems(e).contains("unknown action 'Nope' for executor 'restassured'"), problems(e));
+        assertTrue(problems(e).contains("unknown action 'Nope' for executor 'api' (restassured)"), problems(e));
         assertTrue(problems(e).contains("Numeric action codes are not supported"), problems(e));
         assertTrue(problems(e).contains("'ClickElement' exists for executor 'selenium'"), problems(e));
         assertTrue(problems(e).contains("element 'd' has no action"), problems(e));

@@ -40,6 +40,49 @@ A complete example (environment, scenarios and `elements.csv` for Selenium and R
 
 Scenarios run one after another for now.
 
+### Reference
+
+**Environment file** (JSON). Unknown executor, adapter and report entries are bound by their plug-in, so the keys depend on the `type`.
+
+| Key | Meaning |
+|---|---|
+| `executor` | Object of named executors. Each entry has a `type` (`selenium`, `restassured`, or a plug-in's own). A scenario picks one by its key. |
+| `executor.<key>` (`selenium`) | `resource_url`, `wait` (seconds), `args` (browser arguments), `quit_driver`, `highlight` (`color`, `border`), `sleep` (`sec`). Local browser (`"remote": false`): `driver` and `chromium` paths, both mandatory. Remote browser (`"remote": true`): `host_name`, `host_port`. |
+| `executor.<key>` (`restassured`) | `base_url`, `resource_url`, `socket_timeout` and `connection_timeout` in milliseconds. |
+| `adapter` | The element source. `adapter` names its type: `csv` or `sqlite`, with `adapter_path` (the file; looked up next to the environment file first). `sqlite` also takes `table`. |
+| `reports` | Optional list of reports. Absent: the built-in `json` report is written to `results/`. Present (even empty): exactly these. An entry is `{"type": "json", "output": "results", "mask": true}`; `mask` is common to all reports. Text values may use `${env:NAME}`. |
+
+**Scenario file** (JSON, one scenario per file). Unknown properties are an error.
+
+| Field | Meaning |
+|---|---|
+| `name`, `description` | The scenario's name (used in the report) and a free-text description. |
+| `executor` | `{"name": "<key of the environment file>"}`. May be omitted when the environment defines exactly one executor. |
+| `variables` | Variables of the whole scenario: `{"$NAME": "value"}`. |
+| `steps` | List of steps: `step_name` (or `name`), `variables` (extend or override the scenario's) and `elements`. |
+| `elements` (in a step) | A name (an element of the element source for this scenario and step) or an inline object with `id`, `name`, `action`, `marker`, `code`, `value`, `related_element` and `attributes`. An inline element wins over a source element of the same name. |
+| `elements` (in the scenario) | Inline elements that any step of the scenario may reference by name. |
+| `depends_on`, `tags` | Read, but not handled yet. |
+
+The CSV element source reads these columns, in this order (the header row is skipped): `id,scenario,step,name,marker,action_type,code,value,related_element`, and optionally `attributes` (`key=value` pairs separated by `;`).
+
+**Actions** are looked up by the executor's type and the name in `action` / `action_type`; `selenium:ClickElement` (qualified) is the same as `ClickElement` for a Selenium scenario. The built-in ones:
+
+- `selenium`: `ChangeBrowserTab`, `ClickElement`, `ClickEnter`, `ClickJS`, `ClickStaleElement`, `ClickTab`, `DefaultFrame`, `FocusAndClick`, `GetLocalStorage`, `GetSimpleText`, `IframeSwitch`, `JSExecutor`, `RobotEnter`, `RobotKeys`, `SendKeys`, `SetCurrentWindow`, `ThreadSleep`, `UploadFile`. The `marker` is an XPath for most of them (a storage key for `GetLocalStorage`).
+- `restassured`: `GETRequest`, `POSTRequest`, `PUTRequest`, `DELETERequest`, `SetGlobalHeader`. The `marker` is the path after `base_url`. A response with status 400 or more fails unless the element's attribute `expected_status` says otherwise (`404`, `4xx,5xx`, `200,404`).
+
+Start-up lists every plug-in and its actions; an unknown action stops the run before anything is opened and lists the known ones.
+
+**Placeholders** are replaced in the `marker`, `value`, `code` and attribute values of an element when it runs:
+
+| Syntax | Replaced with |
+|---|---|
+| `$NAME` | The step or scenario variable with that key. A name that is not declared stays as written. |
+| `${env:NAME}` | The environment variable (for secrets; it is masked in logs and reports). Checked at start: an unset variable stops the run. |
+| `${ref:<id>.<field>}` | An output stored by an earlier element of the same scenario, e.g. `${ref:11.id}`, the id a `POSTRequest` stored. The `id` must belong to an element that runs earlier. |
+
+A replacement result is not scanned again.
+
 ### Plug-ins
 
 - **Maven**: a plug-in project depends on `dsat-api` (scope `provided`) and, for a single action, adds `dsat-processor` (scope `provided`) and annotates the class with `@DsatAction(executor = "...", name = "...")`; the processor writes the service file. Import `dsat-bom` to keep the versions aligned.

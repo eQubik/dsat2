@@ -236,7 +236,7 @@ class DsatBuilderTest {
         ValidationException e = assertThrows(ValidationException.class, () -> Dsat.builder().discovery(false)
                 .plugin(new TestPlugin()).env(stubEnv()).scenario(scenario("a", "s", "Annotated")).build());
 
-        assertTrue(e.getMessage().contains("unknown action 'Annotated' for executor 'stub'"), e.getMessage());
+        assertTrue(e.getMessage().contains("unknown action 'Annotated' for executor 's' (stub)"), e.getMessage());
     }
 
     @Test

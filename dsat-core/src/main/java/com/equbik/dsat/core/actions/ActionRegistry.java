@@ -97,20 +97,30 @@ public final class ActionRegistry {
     /**
      * Message for an action that cannot be resolved for the given executor type (decision 9.5f).
      **/
-    public synchronized String describeUnknown(String executor, String name) {
+    public String describeUnknown(String executor, String name) {
+        return describeUnknown(executor, executor, name);
+    }
+
+    /**
+     * Same message for a scenario whose executor has the environment key {@code executorName}: the executor is shown
+     * as {@code 'web' (selenium)}, or as {@code 'selenium'} when the key equals the type.
+     **/
+    public synchronized String describeUnknown(String executorName, String executor, String name) {
+        String label = executorName == null || executorName.equals(executor)
+                ? "'" + executor + "'" : "'" + executorName + "' (" + executor + ")";
         int colon = name == null ? -1 : name.indexOf(':');
         if (colon >= 0) {
             String qualifier = name.substring(0, colon);
             String plain = name.substring(colon + 1);
             if (!qualifier.equals(executor)) {
                 return "action '" + name + "' is qualified with executor '" + qualifier
-                        + "' but the scenario uses executor '" + executor + "'. Known for '" + executor + "': "
+                        + "' but the scenario uses executor " + label + ". Known for " + label + ": "
                         + String.join(", ", names(executor));
             }
-            return describeUnknown(executor, plain);
+            return describeUnknown(executorName, executor, plain);
         }
-        StringBuilder message = new StringBuilder("unknown action '" + name + "' for executor '" + executor
-                + "'. Known: " + String.join(", ", names(executor)));
+        StringBuilder message = new StringBuilder("unknown action '" + name + "' for executor " + label
+                + ". Known: " + String.join(", ", names(executor)));
         if (name != null && name.matches("\\d+")) {
             message.append(". Numeric action codes are not supported, use an action name");
         }

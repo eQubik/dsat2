@@ -119,7 +119,7 @@ public final class ScenarioPlanner {
         }
         List<ExecutableStep> steps = new ArrayList<>();
         for (StepDefinition step : scenario.steps()) {
-            steps.add(plan(scenario, step, dictionary, index, executorType, problems));
+            steps.add(plan(scenario, step, dictionary, index, executorName, executorType, problems));
         }
         checkPlaceholders(scenario, steps, problems);
         return problems.size() == before ? new ExecutableScenario(scenario, executorName, executorType, steps) : null;
@@ -167,7 +167,8 @@ public final class ScenarioPlanner {
     }
 
     private ExecutableStep plan(ScenarioDefinition scenario, StepDefinition step, Map<String, Element> dictionary,
-                                ElementIndex index, String executorType, List<String> problems) {
+                                ElementIndex index, String executorName, String executorType,
+                                List<String> problems) {
         String where = where(scenario) + ", step '" + step.name() + "'";
         if (step.name() == null || step.name().isBlank()) {
             problems.add(where(scenario) + " has a step without a name");
@@ -186,7 +187,7 @@ public final class ScenarioPlanner {
             if (element == null) {
                 continue;
             }
-            validateAction(element, executorType, where, problems);
+            validateAction(element, executorName, executorType, where, problems);
             elements.add(element);
         }
         Map<String, String> variables = new LinkedHashMap<>(scenario.variables());
@@ -225,12 +226,14 @@ public final class ScenarioPlanner {
         return copy;
     }
 
-    private void validateAction(Element element, String executorType, String where, List<String> problems) {
+    private void validateAction(Element element, String executorName, String executorType, String where,
+                                List<String> problems) {
         String name = "element '" + element.getName() + "'";
         if (element.getActionType() == null || element.getActionType().isBlank()) {
             problems.add(where + ", " + name + " has no action");
         } else if (executorType != null && actions.find(executorType, element.getActionType()).isEmpty()) {
-            problems.add(where + ", " + name + ": " + actions.describeUnknown(executorType, element.getActionType()));
+            problems.add(where + ", " + name + ": "
+                    + actions.describeUnknown(executorName, executorType, element.getActionType()));
         }
     }
 

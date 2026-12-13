@@ -129,6 +129,19 @@ class ActionRegistryTest {
     }
 
     @Test
+    void unknownMessageNamesTheEnvironmentKeyAndTheTypeWhenTheyDiffer() {
+        ActionRegistry registry = new ActionRegistry();
+        registry.register(provider("demo", "B", "A"));
+
+        assertEquals("unknown action 'X' for executor 'web' (demo). Known: A, B",
+                registry.describeUnknown("web", "demo", "X"));
+        assertEquals("unknown action 'X' for executor 'demo'. Known: A, B",
+                registry.describeUnknown("demo", "demo", "X"));
+        assertTrue(registry.describeUnknown("web", "demo", "other:X")
+                .contains("but the scenario uses executor 'web' (demo). Known for 'web' (demo): A, B"));
+    }
+
+    @Test
     void unknownMessageHintsAtNumericCodes() {
         String message = BuiltIns.actions().describeUnknown("selenium", "12");
 

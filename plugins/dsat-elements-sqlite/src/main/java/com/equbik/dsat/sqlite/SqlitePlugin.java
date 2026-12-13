@@ -5,7 +5,7 @@ import com.equbik.dsat.api.PluginRegistry;
 import com.equbik.dsat.sqlite.SqliteElementSourcePlugin;
 
 /**
- * The SQLite element source (see {@link SeleniumPlugin}); it becomes a plug-in module in step 8.
+ * The SQLite element source plug-in.
  **/
 public class SqlitePlugin implements DsatPlugin {
 

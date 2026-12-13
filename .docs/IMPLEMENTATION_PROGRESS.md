@@ -20,10 +20,12 @@ over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OV
 
 | 8 Maven split + standard bundle | `3e4c96e` (details: section 1e) | parent pom + `dsat-bom`, `dsat-api`, `dsat-core`, `dsat-cli`, `dsat-dist` and `plugins/dsat-{executor-selenium,executor-restassured,elements-sqlite}` under groupId `com.equbik.dsat`; packages renamed to `com.equbik.dsat.{api,core,cli,selenium,restassured,sqlite}`; `Element`/`Status`/result models/`ElementData`/exceptions/legacy helpers moved into the api (api imports nothing from core); Enforcer `bannedDependencies` keeps Selenium, RestAssured and sqlite-jdbc out of core and api, and core out of the plug-ins; shaded `dsat-dist` jar with merged services (checked by `ShadedJarIT`); `dsat-api` test-jar with `ActionTestKit`; GitHub Packages as `distributionManagement`; the release pipeline is deferred |
 
-| 9 External `plugins/` directory | this commit (details: section 1f) | `dsat-core` `core/plugins`: `PluginDirectory` (checks every `*.jar` of a folder, ONE parent-first `URLClassLoader`, `AutoCloseable`), `ApiCompatibility`, `CodeSources`, `PluginListing`; `dsat-api`: `ApiVersion` (`CURRENT` from a Maven-filtered `dsat-api.properties`, manifest attribute `DSAT-API-Version`); `Dsat.builder().pluginDir(Path)` / `.startupListing(Consumer)`, `Dsat` is `AutoCloseable`; CLI `--plugins <dir>` and a default `plugins/` next to the jar; duplicate action / plug-in id / service class now name the jar files; start-up listing; the SQLite plug-in joined the `dsat-dist` bundle; proof: `PluginDirectoryTest`, `DsatPluginDirTest`, `PluginsFolderTest`, `PluginsFolderShadedJarIT` (jars built at test time, run through the builder and `java -jar`) |
+| 9 External `plugins/` directory | `e86b2c6` (details: section 1f) | `dsat-core` `core/plugins`: `PluginDirectory` (checks every `*.jar` of a folder, ONE parent-first `URLClassLoader`, `AutoCloseable`), `ApiCompatibility`, `CodeSources`, `PluginListing`; `dsat-api`: `ApiVersion` (`CURRENT` from a Maven-filtered `dsat-api.properties`, manifest attribute `DSAT-API-Version`); `Dsat.builder().pluginDir(Path)` / `.startupListing(Consumer)`, `Dsat` is `AutoCloseable`; CLI `--plugins <dir>` and a default `plugins/` next to the jar; duplicate action / plug-in id / service class now name the jar files; start-up listing; the SQLite plug-in joined the `dsat-dist` bundle; proof: `PluginDirectoryTest`, `DsatPluginDirTest`, `PluginsFolderTest`, `PluginsFolderShadedJarIT` (jars built at test time, run through the builder and `java -jar`) |
 
-`mvn test` (from the repository root, the parent): 229 unit tests, all green (api 13, core 127, restassured 7, dist 82),
-and `mvn verify` adds 14 integration tests on the shaded jar (`ShadedJarIT` 5, `PluginsFolderShadedJarIT` 9). Maven is
+`mvn test` (from the repository root, the parent): 349 unit tests, all green (api 18, processor 10, core 173,
+selenium 24, restassured 20, dist 104), and `mvn verify` adds 22 integration tests on the shaded jar and the plug-in
+jars (`ShadedJarIT` 5, `PluginsFolderShadedJarIT` 12, `PluginFatJarsIT` 5). These are the counts after the review
+fixes of section 6 (the counts of steps 0-9 were 229 and 14, and 286 and 22 at the start of the review). Maven is
 not on PATH here: `C:\Users\Emil\.m2\apache-maven-3.9.16\bin\mvn.cmd` (3.9.16; the IntelliJ-bundled 3.8.1 is no longer
 used), with `JAVA_HOME=C:\Users\Emil\.jdks\temurin-25.0.5.1` (Temurin 25 LTS). The poms target Java 25
 (`maven.compiler.release`), see section 5.0 item 1. The test counts above are unchanged on Java 25 and after the
@@ -436,25 +438,23 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 
 ```
 Context: Java / Maven test automation framework (DSAT) in C:\Users\Emil\IdeaProjects\DSAT2.
-The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-9 are done; steps 0-8 are committed:
-9f4abf1, b4891be, 4a0a8b5, c4c2fcb, 7461954, eae8cfb, a922945, cb34883, 3e4c96e; step 9 is the commit after them, see
-`git log`; section 1f, section 2 "Remaining" and the notes in section 3 say what exists and what is open), then
+The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-9 are done and committed, see
+`git log`; the post-implementation review of section 6 is closed except R5 (needs my decision on the report format);
+R1-R19 are otherwise done, moved to 5.3 or skipped;
+section 1f, section 2 "Remaining" and the notes in section 3 say what exists), then
 .docs\MODULAR_ARCHITECTURE_PROPOSAL.md: section 8 (decisions, final; they win over code sketches), section 6 (nothing
 is left in it) and 9.1 ("later": installer CLI, Docker images), 8.7 (annotation processor), and .docs\PROJECT_OVERVIEW.md
 for current-code facts. The repository is a multi-module Maven build (dsat-api, dsat-core, dsat-cli, dsat-dist,
 plugins/*), groupId com.equbik.dsat, packages com.equbik.dsat.*.
 
-Task: ask me which open item to do next; do not pick one yourself. Candidates (section 2 of the progress doc): (a) the
-release pipeline (CI: build, deploy to GitHub Packages, attach the dsat-dist jar per tag; deferred to the very end, my
-call); (b) make the real plug-in jars usable in the plugins/ folder (DSAT-API-Version in their manifests, and a decision
-about library jars, which the loader rejects today; the proposal's 9.1 example B does not work until then); (c) the
-annotation processor for META-INF/services/...Action (8.7); (d) installer CLI / Docker images (9.1 "later"); (e)
-refresh README.md and the proposal's snippets (groupId com.equbik.dsat, the plugins folder as built).
+Task: ask me which open item to do next; do not pick one yourself. Open: R5 (needs my decision on the report format).
+Excluded, not to be started unless I ask: section 5.3 (release pipeline, `dependsOn` / `tags`, more reporters, context
+sharing, scenario input, R15, R16, R18).
 Whatever is chosen: compiling sub-steps, `mvn test` after each, `mvn clean verify` at the end.
 
 Rules: Maven is at C:\Users\Emil\.m2\apache-maven-3.9.16\bin\mvn.cmd (not on PATH; JAVA_HOME=C:\Users\Emil\.jdks\temurin-25.0.5.1, Java 25),
-run from the repository root; the test count must not drop (229 unit tests: api 13, core 127, restassured 7, dist 82,
-plus 14 integration tests). Keep the build rules: dsat-core and dsat-api free of Selenium, RestAssured and sqlite-jdbc
+run from the repository root; the test count must not drop (349 unit tests: api 18, processor 10, core 173, selenium 24,
+restassured 20, dist 104, plus 22 integration tests). Keep the build rules: dsat-core and dsat-api free of Selenium, RestAssured and sqlite-jdbc
 (Maven Enforcer), plug-ins depend on dsat-api only, every META-INF/services file merged in the shaded jar. One commit per
 piece of work with the trailer "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>", using a pathspec
 commit (`git add <paths>; git commit -- <paths>`) so that nothing the user changed on their own goes in. Use the edit
@@ -469,7 +469,7 @@ Nothing here is a step of the proposal; the user picks the order, nothing is sta
 
 ### 5.0 Do first (the user's order, before everything below)
 
-- [x] 1. Upgrade to the latest Java. DONE (not committed yet; tests deliberately not run, dependencies untouched except
+- [x] 1. Upgrade to the latest Java. DONE (committed in `812222d`; tests deliberately not run, dependencies untouched except
   Lombok). Decisions: target Java 25 (latest LTS; Java 27 is the newest feature release), chosen by the user over 21
   and 27. Changes in the parent `pom.xml`: `maven.compiler.source/target` 17 replaced by `maven.compiler.release` 25;
   `maven-compiler-plugin` pinned to 3.15.0 (property `compiler.plugin.version`, was unpinned, i.e. the Maven default)
@@ -486,7 +486,7 @@ Nothing here is a step of the proposal; the user picks the order, nothing is sta
   `sun.misc.Unsafe` warning from Lombok is printed during compilation; README does not state a Java version.
   (Update: item 2 ran the full test suite on Java 25, all green, so the "NOT checked" part is now covered, except
   the live-browser / live-HTTP runtime of Selenium and RestAssured, which no test exercises.)
-- [x] 2. Upgrade all dependencies to the latest versions. DONE (not committed yet). Four sub-steps, each followed by
+- [x] 2. Upgrade all dependencies to the latest versions. DONE (committed in `812222d`). Four sub-steps, each followed by
   `mvn clean verify` on Java 25 (229 unit tests: api 13, core 127, restassured 7, dist 82, plus 14 integration tests,
   counts unchanged; Enforcer bans and `ShadedJarIT` / `PluginsFolderShadedJarIT` green each time). Versions, all in
   the parent `pom.xml` (`dsat-bom` holds only the `com.equbik.dsat` artifacts, there was nothing to bring in step):
@@ -515,7 +515,7 @@ Items 1 and 2 are done; they were independent of the rest.
 - [ ] (a) EXCLUDED from this implementation, see 5.3. Release pipeline: CI that builds, deploys to GitHub Packages and
   attaches the `dsat-dist` jar to a release per tag. Deferred to the very end (the user's call). Only `distributionManagement` (server id `github`,
   `https://maven.pkg.github.com/eQubik/dsat2`) exists. Not done on purpose: publishing (credentials), sources/javadoc jars.
-- [x] (b) Real plug-in jars usable in the `plugins/` folder. DONE (not committed yet). Decision: a fat jar per plug-in
+- [x] (b) Real plug-in jars usable in the `plugins/` folder. DONE (committed in `f1aae38`). Decision: a fat jar per plug-in
   (the "library jars are rejected" rule of step 9 stays). New `plugins/pom.xml` (`dsat-plugins-parent`, between
   `dsat-parent` and the three plug-in modules; the root lists the module `plugins`) runs `maven-shade-plugin` and attaches
   `<artifactId>-<version>-plugin.jar` next to the thin jar (the thin jar, which `dsat-dist` and Maven users take, is
@@ -543,7 +543,7 @@ Items 1 and 2 are done; they were independent of the rest.
   `ServiceLoader` over the generated file reads the `@DsatAction` metadata, no annotated class means no file, merge
   with an existing file, each error case, discovery from the class path with `-proc:full`. No built-in plug-in uses it
   (they register through `ActionProvider`). `mvn clean verify` on Java 25: all green.
-- [x] (d) Installer CLI (`dsat plugin add|list|remove`) and Docker images (9.1 "later"). DONE (not committed yet).
+- [x] (d) Installer CLI (`dsat plugin add|list|remove`) and Docker images (9.1 "later"). DONE (committed in `fb901d6`).
   - Installer: `PluginInstaller` (`dsat-core`, `core/plugins`) does the work, `PluginCommand` (`dsat-cli`, package
     private) reads the arguments and prints; `Launcher` hands everything after a first argument `plugin` to it (so an
     environment file literally named `plugin` is not possible). Usage:
@@ -583,7 +583,7 @@ Items 1 and 2 are done; they were independent of the rest.
     only the example files were run through the shaded jar (they plan and reach the point of connecting to the missing
     Grid) and the tags `maven:3.9-eclipse-temurin-25`, `eclipse-temurin:25-jre`, `selenium/standalone-chromium:latest`
     were checked to exist on Docker Hub. Try `docker compose -f docker/docker-compose.yml run --rm dsat` once.
-- [x] (e) Refresh `README.md` and the proposal's snippets. DONE (not committed yet; documentation only, no code or
+- [x] (e) Refresh `README.md` and the proposal's snippets. DONE (committed in `288123c`; documentation only, no code or
   build change, so no test run). `README.md`: the "Getting started" section (it described the deleted `DSAT`,
   `SuiteActionPerform`, `ScenarioActionPerform`, `StaticVariables.action()` and the missing `Scheme.png`, removed in
   step 8) was rewritten for the current state: the module table, build (`mvn -DskipTests package`) and run
@@ -669,6 +669,19 @@ Decided by the user. Do not start these, and do not pick them up as a "next item
   out of reports. The broader decision (what the reports and listeners should carry: substituted values, masking,
   per-report options) is left to a different implementation; do not change it here. (Later: R4 added masking of
   `${env:}` values and the per-report `mask` option, and every listener now gets masked copies.)
+- 6.4 R15 Executor type mismatch: the planner validates actions against `ExecutorPlugin.type()`, while
+  `ElementActionPerform` looks them up by `ExecutorSession.type()`, so a third-party plug-in whose two `type()`s differ
+  passes `build()` and aborts at run time. Left to a different implementation; do not change it here. Options noted:
+  look up by `ExecutableScenario.executorType` at run time, or (preferred) check the two types right after
+  `ExecutorRegistry.open` in `Dsat.runScenario`, fail that scenario and close the session, and state the contract in
+  the `type()` Javadoc of `ExecutorPlugin` and `ExecutorSession`.
+- 6.4 R16 Input validation: `Launcher.Arguments.parse` takes any unknown `--option` as a positional argument
+  (`--help` only works because one positional is a usage error; `--plugin dir env.json sc.json` reads `--plugin` as
+  the environment file), and duplicate scenario names in one suite and an action name containing `:` are not
+  rejected. Left to a different implementation; do not change it here.
+- 6.4 R18 Installer trust: the installer verifies a download only against the `.sha1` of the same server and accepts
+  `http://` repositories and URLs, while the jar it installs is code that runs. Known in 5.1 (d) ("no signature check
+  beyond SHA-1"). A risk to revisit with the release pipeline (5.1 (a), also excluded); do not change it here.
 
 ### 5.4 Reports: durations and step events (done)
 
@@ -707,15 +720,16 @@ Decided by the user. Do not start these, and do not pick them up as a "next item
 - Tests: `RunReportingTest` (a throwing action: events, Skipped rest, `exception` content; one with no message; the
   abort path now uses an unresolvable `${ref:}` instead of a throwing action).
 
-Rules for whichever item is taken: compiling sub-steps, `mvn test` after each (229 unit tests must not drop), `mvn clean
-verify` at the end (14 integration tests), one pathspec commit per piece of work with the Co-authored-by trailer.
+Rules for whichever item is taken: compiling sub-steps, `mvn test` after each (349 unit tests must not drop), `mvn clean
+verify` at the end (22 integration tests), one pathspec commit per piece of work with the Co-authored-by trailer.
 
 ## 6. Post-implementation review (December 7, 2026)
 
 An independent review of the code at `8d679f0` (branch `develop`, clean working tree) against this document and
-`MODULAR_ARCHITECTURE_PROPOSAL.md`. It only records findings: **no code, build or other documentation was changed, and
-nothing below is fixed yet.** Where this section and an older section disagree (test counts, "not committed yet"), this
-section is the current one.
+`MODULAR_ARCHITECTURE_PROPOSAL.md`. When it was written it only recorded findings (**no code, build or other
+documentation was changed**). **Update (December 14): every finding is closed (done, moved to 5.3 or skipped, each
+marked in place) except R5, which still needs the decision on the report format; 6.5 is corrected.** Counts in 6.1 are
+as at the start of the review (the current ones are in section 1).
 
 ### 6.0 How to use this section
 
@@ -903,7 +917,7 @@ section is the current one.
   `InputRef.options`, `ActionContext.service()` and `ScenarioActionException` now says "reserved" and what the engine
   does not do yet; `ActionContext.service()` also warns that `ActionTestKit.service(...)` must not be used to cover
   what production does not provide. `ExecutableScenario` documents that the executor type is not used at run time
-  (R15 stays open). The stale comment in `LegacyActionContext` is corrected. No behaviour changed. Original finding: `ExecutorSession.snapshot()` is never called by core (proposal 4.3 meant
+  (R15 moved to 5.3). The stale comment in `LegacyActionContext` is corrected. No behaviour changed. Original finding: `ExecutorSession.snapshot()` is never called by core (proposal 4.3 meant
   it for `driverContent` / `connectionContent`); `ActionResult.attachments()` is dropped by `ElementActionPerform`;
   `SuiteDefinition`, `InputRef.options` and `ScenarioActionException` are unused; `ExecutableScenario.executorType` is
   not used at run time (see R15); `ActionContext.service()` is always empty in the engine while `ActionTestKit` hands
@@ -934,11 +948,35 @@ section is the current one.
   credential. This replaces "the step variables log needs nothing" in R4. `VariablesLoggingTest`; the template
   elements logged by `ElementActionPerform` carry only the `$NAME` placeholders). Selenium Manager is not
   used: `driver` and `chromium` paths stay mandatory for a local browser.
-- [ ] **R12. Test gaps.** `dsat-executor-selenium`, `dsat-elements-sqlite` and `dsat-cli` have no tests of their own
+- [x] **R12. Test gaps.** (decided: close the item; only the Selenium actions are tested here.)
+  Done: `SeleniumActionsTest` runs 14 of the 18 Selenium actions against a fake `WebDriver` that records its calls
+  (`ClickElement` also on failure, `SendKeys`, `ClickEnter`, `ClickJS`, `JSExecutor`, `GetSimpleText`, `IframeSwitch`,
+  `DefaultFrame`, `SetCurrentWindow`, `ChangeBrowserTab`, `ThreadSleep`, `UploadFile`, `ClickTab`, `FocusAndClick`),
+  `GetLocalStorage` after the 4.54 rewrite (script, marker argument, stored `element.<id>.value`), and
+  `ClickStaleElementTest` covers `ClickStaleElement` (R11). Not covered: `RobotEnter` and `RobotKeys`
+  (`java.awt.Robot` needs a display). The module has the `dsat-api` test-jar as a test dependency for this.
+  Not a review item (judged unsuitable, nothing to do): tests inside `dsat-elements-sqlite` and `dsat-cli` (their code
+  is tested from `dsat-dist`, where the whole distribution is on the class path), `Selenium.open` past config
+  validation (needs a real browser or a driver-factory refactor for no gain), and the Docker image (needs Docker,
+  a manual check: `docker compose -f docker/docker-compose.yml run --rm dsat`, see 5.1 (d)).
+  DECISION, recorded as the answer to "why does the review list missing tests for modules whose tests exist in
+  `dsat-dist`?": it should not have. Where a test lives is not a gap. `dsat-dist` is the module that has every
+  plug-in and the CLI on its class path, so tests of the sqlite source, the launcher and the installer belong there,
+  and "no tests of their own" is not a finding. A test gap is code that no test runs anywhere. Reviews of this
+  project must check the tests of all modules before they report one, and must not report a module as untested
+  because its tests are in another module. Do not reopen this item or spend more analysis on test placement.
+  Original finding: `dsat-executor-selenium`, `dsat-elements-sqlite` and `dsat-cli` have no tests of their own
   (they are covered only from `dsat-dist`); none of the 18 Selenium actions and nothing after config validation in
   `Selenium.open` is ever executed; `GetLocalStorage` after the Selenium 4.54 rewrite (5.0 item 2) has never run;
   Docker has never been built (5.1 d).
-- [ ] **R13. Leftovers to delete or correct.** Four empty classes in `dsat-core`
+- [x] **R13. Leftovers to delete or correct.** (decided: `AppiumConfig` and `PlaywrightConfig` stay as empty classes
+  with a TODO, they belong to the next planned implementation.)
+  Done: `TestcontainersConfig`, `WiremockConfig` and `QueryDBElements.java` deleted; the five TODO comments removed
+  from `Dsat.java`; Javadoc of `SeleniumPlugin`, `SqlitePlugin` and `RestAssuredPlugin` corrected (no dead
+  `{@link}`, no "for now"/"step 8"); the `LegacyActionContext` comment was already corrected earlier; the two
+  `.gitignore` lines for the non-existent `/src/main/resources/scenarios` removed; the no-op
+  `System.setProperty("file.encoding", ...)` removed from `Launcher` (UTF-8 is the default since Java 18).
+  Original finding: Four empty classes in `dsat-core`
   (`core/environments/{Appium,Playwright,Testcontainers,Wiremock}Config`); `QueryDBElements.java` (entirely commented
   out) in the SQLite module; five TODO comments at the top of `Dsat.java`; stale Javadoc in `SeleniumPlugin` ("a
   plug-in of the same module for now"), `SqlitePlugin` ("becomes a plug-in module in step 8"; both and
@@ -948,33 +986,43 @@ section is the current one.
 
 ### 6.4 Minor observations
 
-- [ ] **R14.** The 9.5f message names the executor *type* (`for executor 'selenium'`), the proposal's form is the
+- [x] **R14.** The 9.5f message now names the environment key plus the type (`for executor 'web' (selenium)`, just
+  `'selenium'` when they are equal): `ActionRegistry.describeUnknown(executorName, executorType, name)`, used by
+  `ScenarioPlanner`. The run-time message in `ElementActionPerform` stays type-only (a session knows only its type,
+  and the planner has already rejected the scenario at `build()`). Original finding: the 9.5f message names the
+  executor *type* (`for executor 'selenium'`), the proposal's form is the
   environment key plus the type (`for executor 'web' (selenium)`).
-- [ ] **R15.** The planner validates actions against `ExecutorPlugin.type()`, `ElementActionPerform` looks them up by
+- [x] **R15.** (decided: moved to 5.3, not done here.) The planner validates actions against
+  `ExecutorPlugin.type()`, `ElementActionPerform` looks them up by
   `ExecutorSession.type()`. A third-party plug-in whose two `type()`s differ passes `build()` and aborts at run time.
   Use `ExecutableScenario.executorType` at run time, or check the two at `open`.
-- [ ] **R16.** `Launcher.Arguments.parse` takes any unknown `--option` as a positional argument (`--help` only works
+- [x] **R16.** (decided: moved to 5.3, not done here.) `Launcher.Arguments.parse` takes any unknown `--option` as a
+  positional argument (`--help` only works
   because one positional is a usage error; `--plugin dir env.json sc.json` reads `--plugin` as the environment file).
   Duplicate scenario names in one suite and an action name containing `:` are not rejected.
-- [ ] **R17.** `PluginDirectory.listJars` uses `toLowerCase()` without `Locale.ROOT` (every other place has it).
-- [ ] **R18.** The installer verifies a download only against the `.sha1` of the same server and accepts `http://`
+- [x] **R17.** `PluginDirectory.listJars` now uses `toLowerCase(Locale.ROOT)`, so the `.jar` check does not depend on
+  the default locale. Original finding: `toLowerCase()` without `Locale.ROOT` (every other place has it). Not
+  changed: `ExpectedStatus` in the RestAssured plug-in has one more `toLowerCase()`.
+- [x] **R18.** (decided: moved to 5.3, not done here.) The installer verifies a download only against the `.sha1` of
+  the same server and accepts `http://`
   repositories and URLs; the jar it installs is code that runs. Known in 5.1 (d) ("no signature check beyond SHA-1");
   recorded here as a risk to revisit with the release pipeline.
-- [ ] **R19.** `docker/docker-compose.yml` uses `selenium/standalone-chromium:latest` (not pinned).
+- [x] **R19.** (decided: skipped, not suitable; nothing to do.) `docker/docker-compose.yml` uses
+  `selenium/standalone-chromium:latest` (not pinned). Judged not suitable to change; do not reopen this item.
 
 ### 6.5 Documentation that no longer matches the code
 
-Not corrected in this review (only this section was added). Fix together with whatever is taken next.
+Corrected (December 14). Each row says what was done.
 
-| Where | It says | Actual |
-|---|---|---|
-| This document: section 1 (after the table), section 4 (prompt), 5.0 item 2, the last paragraph of 5.5 | 229 unit tests, 14 integration tests | 286 and 22 (6.1) |
-| This document: 5.0 items 1-2, 5.1 (b)-(e) | "not committed yet" | committed: `812222d`, `f1aae38`, `fb901d6`, `288123c` |
-| This document: section 1, step 9 row | commit "this commit" | `e86b2c6` |
-| This document: section 4 (prompt) | offers (b)-(e) as open candidates, "steps 0-9 ... 229 unit tests" | (b)-(e) are done; the open work is 6.2-6.4 and the exclusions of 5.3 |
-| Proposal 9.5 and 10.3 | `ctx.session(SeleniumSession.class)`, `browser.find(...)` | the session class is `SeleniumBrowser` (`getDriver()`, `getWait()`); the example does not compile |
-| Proposal 9.3 | the id created by one scenario is available to the next through the suite context | nothing writes to `SuiteContext` (excluded, 5.3) |
-| Proposal 9.1 (bundle) | Selenium Manager and a logging binding inside the bundle | neither; see R11 |
-| Proposal 4.3, 5.4 | unresolved placeholders are validation errors | run time, see R7 |
-| `README.md` | exit code 2 for an invalid configuration | exit code 1 with a stack trace for element-source errors, see R2 |
-| `README.md` | (missing) | no reference for the environment file, the scenario JSON, the action names or the placeholder syntax |
+| Where | It said | Actual | Done |
+|---|---|---|---|
+| This document: section 1 (after the table), section 4 (prompt), 5.0 item 2, the last paragraph of 5.5 | 229 unit tests, 14 integration tests | 286 and 22 (6.1); 349 and 22 after the fixes | Section 1, the prompt and the rules paragraph give the current counts; the counts inside the 5.0 item 2 and 5.1 (b) records stay as history of that moment |
+| This document: 5.0 items 1-2, 5.1 (b)-(e) | "not committed yet" | committed: `812222d`, `f1aae38`, `fb901d6`, `288123c` | Hashes put in (item 1 and 2: `812222d`; (b): `f1aae38`; (d): `fb901d6`; (e): `288123c`) |
+| This document: section 1, step 9 row | commit "this commit" | `e86b2c6` | Done |
+| This document: section 4 (prompt) | offers (b)-(e) as open candidates, "steps 0-9 ... 229 unit tests" | (b)-(e) are done; open: R5 and the exclusions of 5.3 | Prompt rewritten |
+| Proposal 9.5 and 10.3 | `ctx.session(SeleniumSession.class)`, `browser.find(...)` | the session class is `SeleniumBrowser` (`getDriver()`, `getWait()`) | Both snippets use `SeleniumBrowser` and `getDriver().findElement(By.xpath(..))`; the 10.3 gap list says what is done |
+| Proposal 9.3 | the id created by one scenario is available to the next through the suite context | nothing writes to `SuiteContext` (excluded, 5.3) | Note added |
+| Proposal 9.1 (bundle) | Selenium Manager and a logging binding inside the bundle | neither; see R11 | Note added |
+| Proposal 4.3, 5.4 | unresolved placeholders are validation errors | run time at the time of the review | Already true after R7 (4.3 carries the note); nothing to change |
+| `README.md` | exit code 2 for an invalid configuration | exit code 1 with a stack trace for element-source errors | Already true after R2; nothing to change |
+| `README.md` | (missing) | no reference for the environment file, the scenario JSON, the action names or the placeholder syntax | "Reference" section added to `README.md` (the example in `dsat-core/src/test/resources/example/` stays the complete sample) |
