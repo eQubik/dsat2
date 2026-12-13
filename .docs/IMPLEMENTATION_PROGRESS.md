@@ -22,7 +22,7 @@ over code sketches; section 6 is the step list). Current-code facts: `PROJECT_OV
 
 | 9 External `plugins/` directory | `e86b2c6` (details: section 1f) | `dsat-core` `core/plugins`: `PluginDirectory` (checks every `*.jar` of a folder, ONE parent-first `URLClassLoader`, `AutoCloseable`), `ApiCompatibility`, `CodeSources`, `PluginListing`; `dsat-api`: `ApiVersion` (`CURRENT` from a Maven-filtered `dsat-api.properties`, manifest attribute `DSAT-API-Version`); `Dsat.builder().pluginDir(Path)` / `.startupListing(Consumer)`, `Dsat` is `AutoCloseable`; CLI `--plugins <dir>` and a default `plugins/` next to the jar; duplicate action / plug-in id / service class now name the jar files; start-up listing; the SQLite plug-in joined the `dsat-dist` bundle; proof: `PluginDirectoryTest`, `DsatPluginDirTest`, `PluginsFolderTest`, `PluginsFolderShadedJarIT` (jars built at test time, run through the builder and `java -jar`) |
 
-`mvn test` (from the repository root, the parent): 349 unit tests, all green (api 18, processor 10, core 173,
+`mvn test` (from the repository root, the parent): 351 unit tests, all green (api 18, processor 10, core 175,
 selenium 24, restassured 20, dist 104), and `mvn verify` adds 22 integration tests on the shaded jar and the plug-in
 jars (`ShadedJarIT` 5, `PluginsFolderShadedJarIT` 12, `PluginFatJarsIT` 5). These are the counts after the review
 fixes of section 6 (the counts of steps 0-9 were 229 and 14, and 286 and 22 at the start of the review). Maven is
@@ -439,21 +439,20 @@ Selenium, RestAssured and sqlite-jdbc out of core and api (no dependency was add
 ```
 Context: Java / Maven test automation framework (DSAT) in C:\Users\Emil\IdeaProjects\DSAT2.
 The architecture is decided. Read .docs\IMPLEMENTATION_PROGRESS.md first (steps 0-9 are done and committed, see
-`git log`; the post-implementation review of section 6 is closed except R5 (needs my decision on the report format);
-R1-R19 are otherwise done, moved to 5.3 or skipped;
+`git log`; the post-implementation review of section 6 is closed (R1-R19 are done, moved to 5.3 or skipped);
 section 1f, section 2 "Remaining" and the notes in section 3 say what exists), then
 .docs\MODULAR_ARCHITECTURE_PROPOSAL.md: section 8 (decisions, final; they win over code sketches), section 6 (nothing
 is left in it) and 9.1 ("later": installer CLI, Docker images), 8.7 (annotation processor), and .docs\PROJECT_OVERVIEW.md
 for current-code facts. The repository is a multi-module Maven build (dsat-api, dsat-core, dsat-cli, dsat-dist,
 plugins/*), groupId com.equbik.dsat, packages com.equbik.dsat.*.
 
-Task: ask me which open item to do next; do not pick one yourself. Open: R5 (needs my decision on the report format).
-Excluded, not to be started unless I ask: section 5.3 (release pipeline, `dependsOn` / `tags`, more reporters, context
-sharing, scenario input, R15, R16, R18).
+Task: ask me which open item to do next; do not pick one yourself. Nothing is open except what section 5.3 excludes
+(release pipeline, `dependsOn` / `tags`, more reporters, context sharing, scenario input, R15, R16, R18); do not start
+those unless I ask.
 Whatever is chosen: compiling sub-steps, `mvn test` after each, `mvn clean verify` at the end.
 
 Rules: Maven is at C:\Users\Emil\.m2\apache-maven-3.9.16\bin\mvn.cmd (not on PATH; JAVA_HOME=C:\Users\Emil\.jdks\temurin-25.0.5.1, Java 25),
-run from the repository root; the test count must not drop (349 unit tests: api 18, processor 10, core 173, selenium 24,
+run from the repository root; the test count must not drop (351 unit tests: api 18, processor 10, core 175, selenium 24,
 restassured 20, dist 104, plus 22 integration tests). Keep the build rules: dsat-core and dsat-api free of Selenium, RestAssured and sqlite-jdbc
 (Maven Enforcer), plug-ins depend on dsat-api only, every META-INF/services file merged in the shaded jar. One commit per
 piece of work with the trailer "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>", using a pathspec
@@ -720,7 +719,7 @@ Decided by the user. Do not start these, and do not pick them up as a "next item
 - Tests: `RunReportingTest` (a throwing action: events, Skipped rest, `exception` content; one with no message; the
   abort path now uses an unresolvable `${ref:}` instead of a throwing action).
 
-Rules for whichever item is taken: compiling sub-steps, `mvn test` after each (349 unit tests must not drop), `mvn clean
+Rules for whichever item is taken: compiling sub-steps, `mvn test` after each (351 unit tests must not drop), `mvn clean
 verify` at the end (22 integration tests), one pathspec commit per piece of work with the Co-authored-by trailer.
 
 ## 6. Post-implementation review (December 7, 2026)
@@ -728,8 +727,8 @@ verify` at the end (22 integration tests), one pathspec commit per piece of work
 An independent review of the code at `8d679f0` (branch `develop`, clean working tree) against this document and
 `MODULAR_ARCHITECTURE_PROPOSAL.md`. When it was written it only recorded findings (**no code, build or other
 documentation was changed**). **Update (December 14): every finding is closed (done, moved to 5.3 or skipped, each
-marked in place) except R5, which still needs the decision on the report format; 6.5 is corrected.** Counts in 6.1 are
-as at the start of the review (the current ones are in section 1).
+marked in place); 6.5 is corrected.** Counts in 6.1 are as at the start of the review (the current ones are in
+section 1).
 
 ### 6.0 How to use this section
 
@@ -865,7 +864,15 @@ as at the start of the review (the current ones are in section 1).
   final suite result is masked as a whole).
   Covered by `SecretMaskerTest`, `MaskingRunListenerTest`, `ReporterRegistryTest` and `DsatBuilderTest`.
 
-- [ ] **R5. Actions written against the new API are anonymous in the JSON report. NEEDS A DECISION (report format).**
+- [x] **R5. Actions written against the new API are anonymous in the JSON report. DONE.** (decided: take the suggested
+  fix, as fields.) Fixed: `results.ActionResult` has `elementId`, `elementName` and `actionName` (set with
+  `forElement(...)`, left out of the JSON when null); `ElementActionPerform.getAction` fills them for every result
+  (Success, Failed and Skipped; the action name without its `executor:` qualifier), and `StepActionPerform` passes the
+  element that was running to `ScenarioFailure.addFailure` for the exception that ends a step. A failure that is not an
+  element's (executor did not open) has none. `MaskingRunListener` keeps them in its copies (name and action masked
+  like the step name). The names are never substituted, so R4 is not made worse. JSON report: three new fields per
+  action result. Tests: `RunReportingTest.everyActionResultNamesItsElementAndAction`,
+  `theJsonReportCarriesTheElementAndActionNames`. Original finding:
   Where: `ElementActionPerform.getAction` copies only status, message and details into `results.ActionResult`; that
   class has no element field. Legacy actions identify themselves through the `StatusMessage` text; an `Action` that
   returns `ActionResult.success()` gives `"executionContent": {"actionInfo": ""}`.
@@ -1019,7 +1026,7 @@ Corrected (December 14). Each row says what was done.
 | This document: section 1 (after the table), section 4 (prompt), 5.0 item 2, the last paragraph of 5.5 | 229 unit tests, 14 integration tests | 286 and 22 (6.1); 349 and 22 after the fixes | Section 1, the prompt and the rules paragraph give the current counts; the counts inside the 5.0 item 2 and 5.1 (b) records stay as history of that moment |
 | This document: 5.0 items 1-2, 5.1 (b)-(e) | "not committed yet" | committed: `812222d`, `f1aae38`, `fb901d6`, `288123c` | Hashes put in (item 1 and 2: `812222d`; (b): `f1aae38`; (d): `fb901d6`; (e): `288123c`) |
 | This document: section 1, step 9 row | commit "this commit" | `e86b2c6` | Done |
-| This document: section 4 (prompt) | offers (b)-(e) as open candidates, "steps 0-9 ... 229 unit tests" | (b)-(e) are done; open: R5 and the exclusions of 5.3 | Prompt rewritten |
+| This document: section 4 (prompt) | offers (b)-(e) as open candidates, "steps 0-9 ... 229 unit tests" | (b)-(e) are done; nothing is open except the exclusions of 5.3 | Prompt rewritten |
 | Proposal 9.5 and 10.3 | `ctx.session(SeleniumSession.class)`, `browser.find(...)` | the session class is `SeleniumBrowser` (`getDriver()`, `getWait()`) | Both snippets use `SeleniumBrowser` and `getDriver().findElement(By.xpath(..))`; the 10.3 gap list says what is done |
 | Proposal 9.3 | the id created by one scenario is available to the next through the suite context | nothing writes to `SuiteContext` (excluded, 5.3) | Note added |
 | Proposal 9.1 (bundle) | Selenium Manager and a logging binding inside the bundle | neither; see R11 | Note added |

@@ -1,10 +1,12 @@
 package com.equbik.dsat.core.perform;
 
+import com.equbik.dsat.api.Element;
 import com.equbik.dsat.api.Status;
 import com.equbik.dsat.api.results.ActionResult;
 import com.equbik.dsat.api.results.ScenarioResult;
 import com.equbik.dsat.api.results.StepResult;
 import com.equbik.dsat.api.results.Timing;
+import com.equbik.dsat.core.actions.ActionRegistry;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -44,19 +46,24 @@ public final class ScenarioFailure {
             setup.setEndTime(setup.getStartTime());
             result.getStepResultsList().add(setup);
         }
-        addFailure(result.getStepResultsList().getLast(), cause);
+        addFailure(result.getStepResultsList().getLast(), cause, null);
         return result;
     }
 
-    // Also used by a step for the exception that ends it, so its listeners see the failure in the step result
-    static void addFailure(StepResult step, Throwable cause) {
+    // Also used by a step for the exception that ends it, so its listeners see the failure in the step result;
+    // element is the one that was running, or null when the failure is not an element's
+    static void addFailure(StepResult step, Throwable cause, Element element) {
         if (step.getActionResultsList() == null) {
             step.setActionResultsList(new LinkedList<>());
         }
         String message = cause.getMessage() == null ? cause.getClass().getName() : cause.getMessage();
         Map<String, String> content = new LinkedHashMap<>();
         content.put("exception", cause.getClass().getName());
-        step.getActionResultsList().add(new ActionResult().additional(Status.Failed, message, content));
+        ActionResult failure = new ActionResult().additional(Status.Failed, message, content);
+        if (element != null) {
+            failure.forElement(element.getId(), element.getName(), ActionRegistry.plainName(element.getActionType()));
+        }
+        step.getActionResultsList().add(failure);
     }
 
 }

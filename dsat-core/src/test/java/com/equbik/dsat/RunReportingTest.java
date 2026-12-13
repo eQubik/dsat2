@@ -489,6 +489,33 @@ class RunReportingTest {
     }
 
     @Test
+    void everyActionResultNamesItsElementAndAction() throws IOException {
+        RunResult result = builder(new StubPlugin(false), "[]")
+                .scenario(scenario("one", "s", "Ok", "BadRef", "Ok")).build().run();
+
+        List<com.equbik.dsat.api.results.ActionResult> actions =
+                result.scenarioResults().get(0).getStepResultsList().get(0).getActionResultsList();
+        assertEquals(List.of("e0", "e1", "e2"), actions.stream().map(a -> a.getElementName()).toList());
+        assertEquals(List.of("Ok", "BadRef", "Ok"), actions.stream().map(a -> a.getActionName()).toList());
+        assertEquals(List.of(Status.Success, Status.Failed, Status.Skipped),
+                actions.stream().map(a -> a.getStatus()).toList());
+    }
+
+    @Test
+    void theJsonReportCarriesTheElementAndActionNames() throws IOException {
+        Path out = dir.resolve("named");
+
+        builder(new StubPlugin(false), "[{\"type\": \"json\", \"output\": \""
+                + out.toString().replace("\\", "\\\\") + "\"}]")
+                .scenario(scenario("one", "s", "Ok")).build().run();
+
+        JsonNode action = report(out).get("scenarioResultsList").get(0).get("stepResultsList").get(0)
+                .get("actionResultsList").get(0);
+        assertEquals("e0", action.get("elementName").asText());
+        assertEquals("Ok", action.get("actionName").asText());
+    }
+
+    @Test
     void theJsonReportIsWrittenWhenAScenarioThrows() throws IOException {
         Path out = dir.resolve("out");
 

@@ -65,7 +65,8 @@ public class ElementActionPerform {
     }
 
     public ActionResult getAction() {
-        ActionResult result = new ActionResult();
+        ActionResult result = new ActionResult().forElement(element.getId(), element.getName(),
+                ActionRegistry.plainName(action));
         com.equbik.dsat.api.ActionResult outcome;
         try {
             if (previousStatus.equals(Status.Success) || previousStatus.equals(Status.Null)) {

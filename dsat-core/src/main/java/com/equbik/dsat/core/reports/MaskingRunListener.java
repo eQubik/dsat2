@@ -86,6 +86,8 @@ public final class MaskingRunListener implements RunListener {
         }
         ActionResult copy = new ActionResult();
         copy.setStatus(result.getStatus());
+        copy.forElement(result.getElementId(), masker.mask(result.getElementName()),
+                masker.mask(result.getActionName()));
         copy.setTransaction(result.getTransaction());
         copy.setStartTime(result.getStartTime());
         copy.setEndTime(result.getEndTime());

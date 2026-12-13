@@ -72,7 +72,7 @@ public class StepActionPerform {
         } catch (RuntimeException e) {
             // The exception ends the scenario: it is shown as a Failed action, the rest of the step as Skipped
             int failedAt = actionsResults.size();
-            ScenarioFailure.addFailure(stepResult, e);
+            ScenarioFailure.addFailure(stepResult, e, failedAt < elements.size() ? elements.get(failedAt) : null);
             skipElements(actionsResults, failedAt + 1);
             throw e;
         } finally {
