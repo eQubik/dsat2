@@ -27,12 +27,29 @@ public class ChromeRemote {
     public static void initializeDriver(String hostName, String hostPort, List<String> args){
         ChromeOptions chromeOptions = new ChromeOptions();
         if (!args.isEmpty()) chromeOptions.addArguments(args);
+        String hubUrl = hubUrl(hostName, hostPort);
         try {
-            remoteChromeThreadLocal.set(new RemoteWebDriver(new URL(hostName + hostPort), chromeOptions));
+            remoteChromeThreadLocal.set(new RemoteWebDriver(new URL(hubUrl), chromeOptions));
         } catch (MalformedURLException e) {
-            logger.warning("Failed to connect to remote driver. Execution is being skipped.");
-            throw new ExecutionException("Failed to connect to remote driver");
+            logger.warning("Failed to connect to remote driver " + hubUrl + ". Execution is being skipped.");
+            throw new ExecutionException("Failed to connect to remote driver " + hubUrl + ": " + e.getMessage());
         }
+    }
+
+    /**
+     * The hub URL from {@code host_name} and {@code host_port}. The port may be written with its separator
+     * (":4444/wd/hub", "/wd/hub") or without (4444, "4444/wd/hub"); a host without a scheme gets "http://".
+     **/
+    static String hubUrl(String hostName, String hostPort) {
+        String host = hostName.trim();
+        if (!host.contains("://")) {
+            host = "http://" + host;
+        }
+        String port = hostPort.trim();
+        if (port.startsWith(":") || port.startsWith("/")) {
+            return host + port;
+        }
+        return (host.endsWith("/") ? host.substring(0, host.length() - 1) : host) + ":" + port;
     }
 
     public static WebDriver getDriver(){

@@ -10,7 +10,8 @@ public interface ExecutorSession extends AutoCloseable {
     String type();
 
     /**
-     * Title/url and similar data for results.
+     * Reserved: title/url and similar data for results. The engine does not call it yet, so what it returns
+     * does not reach a report.
      **/
     default Map<String, String> snapshot() {
         return Map.of();

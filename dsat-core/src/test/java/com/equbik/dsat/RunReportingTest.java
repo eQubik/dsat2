@@ -228,13 +228,52 @@ class RunReportingTest {
                 "stepStarted one/st",
                 "actionFinished e0 Success",
                 "actionFinished e1 Failed",
+                "actionFinished e2 Skipped",
                 "stepFinished st Failed",
                 "scenarioFinished one Failed",
                 "suiteFinished Failed"), recorder.events);
         List<com.equbik.dsat.api.results.ActionResult> actions = recorder.steps.get(0).getActionResultsList();
-        assertEquals(2, actions.size());
+        assertEquals(3, actions.size());
         assertEquals(Status.Failed, actions.get(1).getStatus());
-        assertEquals(2, result.scenarioResults().get(0).getStepResultsList().get(0).getActionResultsList().size());
+        assertEquals(Status.Skipped, actions.get(2).getStatus());
+        assertEquals(3, result.scenarioResults().get(0).getStepResultsList().get(0).getActionResultsList().size());
+    }
+
+    @Test
+    void anAbortedScenarioReportsTheStepsAfterTheFailingOneAsSkipped() throws IOException {
+        FullRecorder recorder = new FullRecorder();
+        ScenarioDefinition base = scenario("one", "s", "Ok", "BadRef", "Ok");
+        StepDefinition first = base.steps().get(0);
+        Element later = new Element();
+        later.setName("late");
+        later.setMarker("m");
+        later.setValue("v");
+        later.setActionType("Ok");
+        StepDefinition second = new StepDefinition("st2", new ArrayList<>(List.of(new InlineElement(later))),
+                java.util.Map.of());
+        ScenarioDefinition scenario = new ScenarioDefinition("one", null, new ExecutorRef("s"), null,
+                List.of(first, second), null, null, null, null);
+
+        RunResult result = builder(new StubPlugin(false), "[]").listener(recorder).scenario(scenario).build().run();
+
+        assertEquals(List.of(
+                "suiteStarted [one]",
+                "scenarioStarted one",
+                "stepStarted one/st",
+                "actionFinished e0 Success",
+                "actionFinished e1 Failed",
+                "actionFinished e2 Skipped",
+                "stepFinished st Failed",
+                "stepStarted one/st2",
+                "actionFinished late Skipped",
+                "stepFinished st2 Skipped",
+                "scenarioFinished one Failed",
+                "suiteFinished Failed"), recorder.events);
+        List<StepResult> steps = result.scenarioResults().get(0).getStepResultsList();
+        assertEquals(2, steps.size());
+        assertEquals(Status.Skipped, steps.get(1).getActionResultsList().get(0).getStatus());
+        assertNotNull(steps.get(1).getStartTime());
+        assertNotNull(steps.get(1).getEndTime());
     }
 
     @Test
@@ -435,14 +474,16 @@ class RunReportingTest {
         assertEquals(List.of("suiteStarted [one, two]",
                 "actionFinished e0 Success",
                 "actionFinished e1 Failed",
+                "actionFinished e2 Skipped",
                 "scenarioFinished one Failed",
                 "actionFinished e0 Success",
                 "scenarioFinished two Success",
                 "suiteFinished Failed"), recorder.events);
         List<com.equbik.dsat.api.results.ActionResult> actions =
                 result.scenarioResults().get(0).getStepResultsList().get(0).getActionResultsList();
-        assertEquals(2, actions.size());
+        assertEquals(3, actions.size());
         assertEquals(Status.Failed, actions.get(1).getStatus());
+        assertEquals(Status.Skipped, actions.get(2).getStatus());
         assertEquals("com.equbik.dsat.core.perform.exceptions.ElementActionException",
                 actions.get(1).getExecutionContent().get("exception"));
     }

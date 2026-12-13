@@ -30,7 +30,7 @@ public interface ActionResult {
     Map<String, String> details();
 
     /**
-     * Reserved: screenshots, response bodies.
+     * Reserved: screenshots, response bodies. The engine does not read it yet, so attachments do not reach a report.
      **/
     List<Attachment> attachments();
 

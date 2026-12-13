@@ -18,7 +18,7 @@ class LegacyActionContext implements ActionContext {
 
     /*
      * LegacyActionContext class gives the actions access to what ElementActionPerform already has.
-     * No services are available until the plug-in work of a later step
+     * No services are available: service() is empty, see ActionContext
      */
 
     private final Element element;

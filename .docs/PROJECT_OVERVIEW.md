@@ -187,7 +187,7 @@ DSAT2/
 | `resource_url` | selenium | Required; opened on start |
 | `wait` | selenium | Required; seconds for the explicit `WebDriverWait` (string holding a number) |
 | `driver`, `chromium` | selenium local | Both required for local Chrome |
-| `host_name`, `host_port` | selenium remote | Concatenated as-is into the URL, so `host_port` must include the colon (e.g. `":4444/wd/hub"`) — see B9 |
+| `host_name`, `host_port` | selenium remote | Joined into the hub URL: `host_port` may be `4444`, `4444/wd/hub`, `:4444/wd/hub` or `/wd/hub`; a `host_name` without a scheme gets `http://` (B9 fixed) |
 | `args` | selenium | Chrome arguments (e.g. `--headless=new`) |
 | `quit_driver` | selenium | Quit the browser after the scenario |
 | `highlight` | selenium | Optional element highlighting |
@@ -316,7 +316,7 @@ This flow does not work with the current code and sample data (B1). The sample a
 
 ### Failure semantics
 - An action that fails returns `Failed`; every following action in that step **and in all later steps of the same scenario** is `Skipped`. The next scenario starts clean.
-- A REST action is `Success` whenever no exception is thrown — the **HTTP status code is not asserted** (B8).
+- A REST action is `Failed` when the HTTP status is 400 or more, unless the element's `expected_status` attribute says otherwise (e.g. `expected_status=404`, `4xx,5xx`); B8 is fixed (the line was written before it).
 - Configuration-type errors (unknown action, empty step, reflection failure) throw and **abort the whole suite without writing a report** (B3).
 
 ### Output

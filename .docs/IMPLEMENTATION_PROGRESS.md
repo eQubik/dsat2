@@ -884,9 +884,13 @@ section is the current one.
   `Dsat.builder().checkEnvVariables(false)` for a build that is not on the machine of the run; the `${ref:}` check
   has no switch. There is no command-line switch: the CLI builds and runs in one process. The run-time failure stays
   as the safety net (`RunReportingTest` uses the opt-out to reach it). Covered by `ScenarioPlannerTest`.
-- [ ] **R8. An aborted scenario does not report its remaining elements and steps.** After a returned or thrown failure
+- [x] **R8. An aborted scenario does not report its remaining elements and steps.** After a returned or thrown failure
   the rest is Skipped and listed (5.5); after an abort (`ElementActionException`: unresolved placeholder, unresolved
   name) the result ends at the failing element. Make the abort path add the Skipped rest too.
+  Fixed: `StepActionPerform.process` adds the Skipped rest of the step after the Failed action of the exception
+  (listeners hear each as `actionFinished`); `ScenarioActionPerform` then reports the following steps as Skipped
+  (`StepActionPerform.skip()`, with `stepStarted` / `stepFinished` events, after the failing step's own
+  `stepFinished`) before rethrowing. Covered by `RunReportingTest` (abort in one step; abort with a second step).
 - [x] **R9. The reason an environment file does not parse is lost.** `JSONParser.parseEnvironment` catches everything,
   logs a warning and returns null; `Dsat.Builder.loadEnvironment` then says only "Can't parse the environment file
   'x'". Confirmed by running with an unknown top-level key: the cause (`Unrecognized field "inputs" ... 3 known
@@ -894,16 +898,41 @@ section is the current one.
   the `DsatException` (the class carries a "TODO To be refactored").
   Fixed: `parseEnvironment` throws a `DsatException` (Jackson message, cause kept) and `loadEnvironment` appends it:
   "Can't parse the environment file 'x': Unrecognized field ...". Covered in `DsatBuilderTest`.
-- [ ] **R10. API members that nothing uses.** `ExecutorSession.snapshot()` is never called by core (proposal 4.3 meant
+- [x] **R10. API members that nothing uses.** (decided: say "reserved", wire nothing, delete nothing.)
+  Fixed: the Javadoc of `ExecutorSession.snapshot()`, `ActionResult.attachments()`, `SuiteDefinition`,
+  `InputRef.options`, `ActionContext.service()` and `ScenarioActionException` now says "reserved" and what the engine
+  does not do yet; `ActionContext.service()` also warns that `ActionTestKit.service(...)` must not be used to cover
+  what production does not provide. `ExecutableScenario` documents that the executor type is not used at run time
+  (R15 stays open). The stale comment in `LegacyActionContext` is corrected. No behaviour changed. Original finding: `ExecutorSession.snapshot()` is never called by core (proposal 4.3 meant
   it for `driverContent` / `connectionContent`); `ActionResult.attachments()` is dropped by `ElementActionPerform`;
   `SuiteDefinition`, `InputRef.options` and `ScenarioActionException` are unused; `ExecutableScenario.executorType` is
   not used at run time (see R15); `ActionContext.service()` is always empty in the engine while `ActionTestKit` hands
   out services, so a test can pass on a service production never provides. Either wire them or say "reserved" in the
   Javadoc (as `Attachment` does).
-- [ ] **R11. Pre-existing bugs that are still in the plug-ins** (the proposal's "still separate" list, unchanged):
-  B2 `ClickStaleElement` loops forever after a successful click (`i` is decremented only on
-  `StaleElementReferenceException`); B8 an HTTP 4xx/5xx is Success (confirmed: a 500 gave Success) and `POSTRequest`
-  fails unless the response has an integer `id`; B9, B12, B14 as in `PROJECT_OVERVIEW.md`. Selenium Manager is not
+- [x] **R11. Pre-existing bugs that are still in the plug-ins** (the proposal's "still separate" list, unchanged;
+  B2, B8, B9, B12 and B14 are fixed; Selenium Manager is left as it is):
+  B2 (fixed: `ClickStaleElement` finds the element again and clicks, at most 3 attempts; a click that works ends the
+  action, an element that stays stale is Failed; `ClickStaleElementTest` with a fake `WebDriver`; was: loops forever
+  after a successful click, `i` was decremented only on `StaleElementReferenceException`);
+  B8 (fixed, decided: fail by default, opt out per element: `TakeActionRestAssured` makes a response with status
+  400 or more Failed, with `response_code` and the body in the message. An element can declare what it expects in the
+  attribute `expected_status`: codes or classes separated by commas (`404`, `4xx,5xx`, `200,404`); then only those
+  statuses are Success, so an expected 404 that returns 200 fails; a malformed value is Failed before the request is
+  sent. `POSTRequest` no longer needs an `id`: an integer `id` in the response is stored for the related elements,
+  anything else stores nothing and is not a failure. Behaviour change: a scenario that relied on a 4xx/5xx being
+  Success now needs `expected_status`. Covered by `HttpStatusCheckTest` against a local `HttpServer`; was: a 500 gave
+  Success and `POSTRequest` failed unless the response had an integer `id`);
+  B9 (fixed: `ChromeRemote.hubUrl` joins `host_name` and `host_port`: `host_port` with its separator (`:4444/wd/hub`,
+  `/wd/hub`) is appended as before, without one (`4444`, `4444/wd/hub`) gets the colon, a host with no scheme gets
+  `http://`, and the failure message names the URL; `ChromeRemoteTest`; was: plain concatenation);
+  B12 (fixed: `SetGlobalHeader` keeps the headers set before and a header set again, in any letter case, replaces its
+  value; the session `close()` still resets them; `SetGlobalHeaderTest` against a local `HttpServer`; was: replaced the
+  whole global request specification, so only one header was active. The session owning its own
+  `RequestSpecification` instead of the statics stays with the parallel-execution work, see R3);
+  B14 (fixed: `ScenarioActionPerform` and `StepActionPerform.toString` log the names of the step variables, not their
+  values; the masker only knows `${env:}` values, while a variable holds literal text of the scenario file, often a
+  credential. This replaces "the step variables log needs nothing" in R4. `VariablesLoggingTest`; the template
+  elements logged by `ElementActionPerform` carry only the `$NAME` placeholders). Selenium Manager is not
   used: `driver` and `chromium` paths stay mandatory for a local browser.
 - [ ] **R12. Test gaps.** `dsat-executor-selenium`, `dsat-elements-sqlite` and `dsat-cli` have no tests of their own
   (they are covered only from `dsat-dist`); none of the 18 Selenium actions and nothing after config validation in

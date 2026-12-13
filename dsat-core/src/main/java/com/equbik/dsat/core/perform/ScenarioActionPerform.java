@@ -89,7 +89,8 @@ public class ScenarioActionPerform {
 
     private void createStepsMap(ExecutableScenario scenario, List<StepActionPerform> stepsList) {
         for (ExecutableStep step : scenario.steps()) {
-            logger.info("Variables for " + step.name() + " initialized: " + step.variables());
+            // Only the names: the values may be credentials (B14)
+            logger.info("Variables for " + step.name() + " initialized: " + step.variables().keySet());
             stepsList.add(new StepActionPerform(
                     execution,
                     step.elements(),
@@ -111,18 +112,39 @@ public class ScenarioActionPerform {
     }
 
     private void executeSteps(List<StepActionPerform> stepsList, LinkedList<StepResult> stepsResults) {
-        for (StepActionPerform stepAction : stepsList) {
+        for (int i = 0; i < stepsList.size(); i++) {
+            StepActionPerform stepAction = stepsList.get(i);
             Status previous = previousStepResult(stepsResults);
             // Added before it runs, so a step that throws is part of the result
             stepsResults.add(stepAction.getStepResult());
             listener.stepStarted(scenario.name(), stepAction.getStepName());
+            RuntimeException failure = null;
             try {
                 stepAction.process(previous);
             } catch (RuntimeException e) {
-                recorded = e;
-                throw e;
+                failure = e;
             } finally {
                 listener.stepFinished(stepAction.getStepResult());
+            }
+            if (failure != null) {
+                recorded = failure;
+                skipSteps(stepsList.subList(i + 1, stepsList.size()), stepsResults);
+                throw failure;
+            }
+        }
+    }
+
+    // The exception ends the scenario, the steps after it are still part of the result, as Skipped
+    private void skipSteps(List<StepActionPerform> steps, LinkedList<StepResult> stepsResults) {
+        for (StepActionPerform step : steps) {
+            stepsResults.add(step.getStepResult());
+            listener.stepStarted(scenario.name(), step.getStepName());
+            try {
+                step.skip();
+            } catch (RuntimeException e) {
+                logger.warning("Step " + step.getStepName() + " can't be reported as skipped: " + e.getMessage());
+            } finally {
+                listener.stepFinished(step.getStepResult());
             }
         }
     }

@@ -34,25 +34,29 @@ public class ClickStaleElement implements TakeAction {
         this.aWebElement = advancedElement;
     }
 
+    private static final int ATTEMPTS = 3;
+
     @Override
     public ActionResult takeAction() {
         ActionResult result = new ActionResult();
         StatusMessage statusMessage;
-        try{
-
-            WebElement webElement = wait.until(ExpectedConditions.presenceOfElementLocated(By.xpath(element.getMarker())));
-            WebElement modifiedWebElement = aWebElement.getElement(driver, webElement);
-            int i = 3;
-            while (i > 0){
+        try {
+            StaleElementReferenceException lastStale = null;
+            for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
                 try {
-                    modifiedWebElement.click();
-                } catch (StaleElementReferenceException e){
-                    i--;
+                    // Found again on every attempt: a stale reference can't be clicked, however often it is tried
+                    WebElement webElement = wait.until(ExpectedConditions.presenceOfElementLocated(By.xpath(element.getMarker())));
+                    aWebElement.getElement(driver, webElement).click();
+                    statusMessage = new StatusMessage(Status.Success, element, this.getClass().getSimpleName());
+                    return result.additional(Status.Success, statusMessage.getStatusMessage().trim(), content());
+                } catch (StaleElementReferenceException e) {
+                    lastStale = e;
                 }
             }
-
-            statusMessage = new StatusMessage(Status.Success, element, this.getClass().getSimpleName());
-            return result.additional(Status.Success, statusMessage.getStatusMessage().trim(), content());
+            additionalMessage.put("error", "The element stayed stale after " + ATTEMPTS + " attempts: "
+                    + lastStale.getMessage());
+            statusMessage = new StatusMessage(Status.Failed, element, this.getClass().getSimpleName(), additionalMessage);
+            return result.additional(Status.Failed, statusMessage.getStatusMessage().trim(), content());
         } catch (Exception e) {
             additionalMessage.put("error", e.getMessage());
             statusMessage = new StatusMessage(Status.Failed, element, this.getClass().getSimpleName(), additionalMessage);

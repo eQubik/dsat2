@@ -70,11 +70,35 @@ public class StepActionPerform {
         try {
             getStepResults(actionsResults, previousStepResult, execution);
         } catch (RuntimeException e) {
-            // The exception ends the scenario; the step result already shows it as a Failed action
+            // The exception ends the scenario: it is shown as a Failed action, the rest of the step as Skipped
+            int failedAt = actionsResults.size();
             ScenarioFailure.addFailure(stepResult, e);
+            skipElements(actionsResults, failedAt + 1);
             throw e;
         } finally {
             stepResult.setEndTime(Timing.now());
+        }
+    }
+
+    /**
+     * Reports every element of the step as Skipped, for a step that follows a scenario-ending failure.
+     **/
+    public void skip() {
+        stepResult.setStepName(stepName);
+        stepResult.setStartTime(Timing.now());
+        LinkedList<ActionResult> actionsResults = new LinkedList<>();
+        stepResult.setActionResultsList(actionsResults);
+        try {
+            skipElements(actionsResults, 0);
+        } finally {
+            stepResult.setEndTime(Timing.now());
+        }
+    }
+
+    private void skipElements(LinkedList<ActionResult> results, int from) {
+        for (int i = from; i < elements.size(); i++) {
+            results.add(new ElementActionPerform(execution, elements.get(i), variables, Status.Failed, scenario,
+                    registry, listener).getAction());
         }
     }
 
@@ -108,7 +132,7 @@ public class StepActionPerform {
         return "StepActionPerform{" +
                 "stepName='" + stepName + '\'' +
                 ", elements=" + elements +
-                ", variables=" + variables +
+                ", variables=" + variables.keySet() +
                 '}';
     }
 

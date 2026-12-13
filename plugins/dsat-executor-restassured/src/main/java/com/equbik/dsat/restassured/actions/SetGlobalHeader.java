@@ -8,6 +8,8 @@ import com.equbik.dsat.api.legacy.StatusMessage;
 import com.equbik.dsat.api.Status;
 import io.restassured.RestAssured;
 import io.restassured.builder.RequestSpecBuilder;
+import io.restassured.http.Header;
+import io.restassured.specification.SpecificationQuerier;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -31,7 +33,15 @@ public class SetGlobalHeader implements TakeAction {
         ActionResult result = new ActionResult();
         StatusMessage statusMessage;
         try {
+            // Headers set earlier stay; setting a header again replaces its value (B12)
             RequestSpecBuilder requestSpecBuilder = new RequestSpecBuilder();
+            if (RestAssured.requestSpecification != null) {
+                for (Header header : SpecificationQuerier.query(RestAssured.requestSpecification).getHeaders()) {
+                    if (!header.getName().equalsIgnoreCase(element.getMarker())) {
+                        requestSpecBuilder.addHeader(header.getName(), header.getValue());
+                    }
+                }
+            }
             requestSpecBuilder.addHeader(element.getMarker(), element.getValue());
             RestAssured.requestSpecification = requestSpecBuilder.build();
             statusMessage = new StatusMessage(Status.Success, element, this.getClass().getSimpleName());

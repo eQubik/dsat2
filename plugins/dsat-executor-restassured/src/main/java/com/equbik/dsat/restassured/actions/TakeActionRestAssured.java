@@ -40,9 +40,20 @@ public class TakeActionRestAssured {
         StatusMessage statusMessage;
         ValidatableResponse validatableResponse;
         try {
-            validatableResponse = sendRequest(method, request, marker).then();
-            statusMessage = new StatusMessage(Status.Success, element, actionName,
-                    ResponseVerify.responseData(additionalMessage, validatableResponse));
+            ExpectedStatus expected = ExpectedStatus.of(element.attribute(ExpectedStatus.ATTRIBUTE).orElse(null));
+            Response response = sendRequest(method, request, marker);
+            validatableResponse = response.then();
+            Map<String, String> data = ResponseVerify.responseData(additionalMessage, validatableResponse);
+            if (!expected.accepts(response.getStatusCode())) {
+                additionalMessage.put("failure", "HTTP status " + response.getStatusCode() + " is not what the element expects ("
+                        + expected.describe() + ")");
+                statusMessage = new StatusMessage(Status.Failed, element, actionName, additionalMessage);
+                return result.additional(Status.Failed, statusMessage.getStatusMessage().trim(), content(validatableResponse));
+            }
+            if (method.equals(HTTPMethods.POST)) {
+                storeId(response);
+            }
+            statusMessage = new StatusMessage(Status.Success, element, actionName, data);
             return result.additional(Status.Success, statusMessage.getStatusMessage().trim(), content(validatableResponse));
         } catch (Exception e) {
             additionalMessage.put("failure", e.getMessage());
@@ -55,16 +66,26 @@ public class TakeActionRestAssured {
         return ResponseContent.of(validatableResponse);
     }
 
+    // A response without an integer id (no body, not JSON, another shape) is fine: nothing is stored for it
+    private void storeId(Response response) {
+        if (context == null) {
+            return;
+        }
+        try {
+            Object id = response.body().jsonPath().get("id");
+            if (id instanceof Integer number) {
+                context.put(ElementData.key(element.getId(), ElementData.ID), number);
+            }
+        } catch (RuntimeException e) {
+            // Not JSON: there is no id to store
+        }
+    }
+
     private Response sendRequest(HTTPMethods method, RequestSpecification request, String marker) {
         if (method.equals(HTTPMethods.GET)) {
             return request.get(marker);
         } else if (method.equals(HTTPMethods.POST)) {
-            Response response = request.post(marker);
-            int id = response.body().jsonPath().getInt("id");
-            if (context != null) {
-                context.put(ElementData.key(element.getId(), ElementData.ID), id);
-            }
-            return response;
+            return request.post(marker);
         } else if (method.equals(HTTPMethods.PUT)) {
             return request.put(marker);
         } else if (method.equals(HTTPMethods.DELETE)) {
