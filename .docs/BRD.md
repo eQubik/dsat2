@@ -219,6 +219,10 @@ The action is specified in `action` for an inline element and in `action_type` f
 | SEL-02 | If the prefix is present, the corresponding `By.` method must be called through reflection. |
 | SEL-03 | If the prefix is absent, the marker must not be treated as a page element to look up in the driver. |
 
+**Supported browsers**
+`Chrome`, `Firefox`, `Edge`, `Safari`. Only remote browsers are supported. All the local browsers must be run through a remote driver, e.g. Selenium Grid or Selenoid. All the connections to legacy local settings should be removed.
+
+
 ### 5.2 RestAssured
 
 **Predefined actions**
@@ -238,6 +242,9 @@ The action is specified in `action` for an inline element and in `action_type` f
 **Predefined actions**
 
 `fill`, `type`, `press_sequentially`, `press`
+
+**Supported browsers**
+`Chrome`, `Firefox`, `Edge`, `Safari`.
 
 ### 5.4 Appium
 
