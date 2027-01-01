@@ -130,10 +130,12 @@ These modules differ from the core functionality or complement it.
 | DEP-02 | The dependency plan is built from the `name` and `depends_on` fields of the scenarios. `depends_on` refers to the `name` of another scenario, which makes a hierarchy of dependent scenarios possible. |
 | DEP-03 | `name` and `depends_on` are independent of each other: a scenario may have both, either one or neither. |
 | DEP-04 | A scenario without a `name` must still be included in the run as an unnamed scenario. |
-| DEP-05 | `name` and `depends_on` may be aliases. |
+| DEP-05 | `depends_on` may be alias. |
 | DEP-06 | `depends_on` may contain a single value or an array of values. |
 | DEP-07 | A scenario that refers to a missing scenario must be marked as **skipped**. One missing scenario in `depends_on` is enough. |
 | DEP-08 | Every scenario in a hierarchy depends on the status of its ancestor. If the ancestor is **skipped** or **failed**, the entire branch must be marked as **skipped**. |
+| DEP-09 | Scenarios share context(tokens, produced variables, etc.) ONLY between dependent scenarios. Child scenario inherits context from its ancestors. Ancestors of the same level do not share context. |
+| DEP-10 | Scenarios of the same level even with the same ancestors do not share context to prevent inconsistency in parallel running. |
 
 ### 4.4 Steps
 
@@ -215,7 +217,7 @@ The action is specified in `action` for an inline element and in `action_type` f
 |---|---|
 | SEL-01 | The `marker` value may start with the `xpath:` or `css:` prefix. |
 | SEL-02 | If the prefix is present, the corresponding `By.` method must be called through reflection. |
-| SEL-03 | If the prefix is absent, the marker must not be treated as an object to look up in the driver. |
+| SEL-03 | If the prefix is absent, the marker must not be treated as a page element to look up in the driver. |
 
 ### 5.2 RestAssured
 
