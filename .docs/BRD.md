@@ -7,6 +7,7 @@
 3. [Product scope](#3-product-scope)
 4. [Functional requirements](#4-functional-requirements)
 5. [Executor requirements](#5-executor-requirements)
+6. [Open questions](#6-open-questions)
 
 ---
 
@@ -251,3 +252,80 @@ The action is specified in `action` for an inline element and in `action_type` f
 **Predefined actions**
 
 `SendKeys`, `ClickElement`
+
+---
+
+## 6. Open questions
+
+Review findings: duplicated terms, contradictions, mismatches and gaps. Fill in the **Answer** column.
+
+### 6.1 Terminology and duality
+
+| # | Refs | Question | Answer |
+|---|---|---|---|
+| Q-01 | 2.1, ACT-04, RUN-01, 4.7 | **Run** vs **Suite**: ACT-04 says "stop the entire suite", `${env:VAR}` "stops the run", RUN-01 talks about "the whole run". Are they the same? If yes, which term stays? | They are the same, but Suite is the correct and preferred term. |
+| Q-02 | 2.1, 3.1, 3.3, ELM-01 | **Adapter / source / element source** (`ElementSourcePlugin`, `dsat-elements-sqlite`, "CSV elements") all name one concept. Which term is canonical? What does "Recorder creates adapters" mean if an adapter is a storage? | Adapter is the correct term. Existing plugins and the new ones need to be aligned accordingly. Recorder related clarifications will be postopened in this document later |
+| Q-03 | 2.1, DEP-01 | **Execution plan** (Planner term), **dependency plan** and **run map** (DEP-01): one artifact or several? | These all are the same artifact, but run map term is the preferred one |
+| Q-04 | ENV-01, ENV-02, ENV-06 | The env file's `adapter`, `executor`, `reports`, `variables` are called "elements", which clashes with **Element** (smallest unit of a step). Rename them to "sections" or "settings"? | Rename them to "fields" |
+| Q-05 | ENV-02, ENV-09, 2.1 | The env key is `reports`, but the term and the scenario block are "reporter". What are the exact key names in the env file and in a scenario? | reports |
+| Q-06 | ENV-02, ENV-04, ENV-07 | The env key is singular `executor`, yet ENV-04 and ENV-07 allow several executors. Is it `executor` or `executors`? Is it an object or a list? | executors, as a list |
+| Q-07 | 4.5, 4.6 | The action field is `action` for inline elements and `action_type` for source elements. Is this intentional, or should a single name be used? | We will go with "action" |
+| Q-08 | ENV-03, PLH-02 | `${env:VAR}` reads an OS environment variable, while env-file `variables` are also called environment variables. How does a user tell them apart? Rename one of them (e.g. `${secret:VAR}`)? | There is a priority described, no conflict should arise |
+| Q-09 | 2.1, 4.5 | "Source element" is used in 4.5 but not defined in 2.1. Add it to the terms? | In this exact case Source Element is an element that comes from adapter |
+| Q-10 | DEP-08, DEP-09 | "Ancestor" is used both for the direct parent and for any upstream scenario. DEP-09 says "Ancestors of the same level do not share context"; should it say "siblings"? | Yes |
+| Q-11 | 3.1, 3.2 | Module names don't match the contracts: `dsat-input-*` vs `ScenarioSourcePlugin`, `dsat-elements-*` vs `ElementSourcePlugin`, `dsat-core-planner-*` under `plugins/`. Align them (e.g. `dsat-scenarios-yml`, `dsat-planner-plain`)? | Nope. Let's stay as is |
+
+### 6.2 Contradictions and mismatches
+
+| # | Refs | Question | Answer |
+|---|---|---|---|
+| Q-12 | 3.2 | `plugins/dsat-core-planner-plain` "must be part of the core" but lives under `plugins/`. Is it a plug-in or part of `dsat-core`? | Must be a part of the bundle to be correct. It's a plugin even if it's a simple sequential type of run, but without it or any other planner Suite should be able to run. |
+| Q-13 | 3.1, 3.2 | `dsat-api` has no planner contract (e.g. `PlannerPlugin`), yet two planner plug-ins are required. Add one? | Contract needs to be added |
+| Q-14 | ENV-01, ENV-08 | ENV-01 lets a scenario pass any env element, including `adapter`; ENV-08 says no adapter is available without an env file. Can a scenario declare its own adapter? | Scenario cannot declare its own adapter, but allows elements to be inline, so there is no need in declaring a separate adapter |
+| Q-15 | ENV-06, ACT-04, 4.7 | Configuration errors are handled in three ways: missing setting fails the scenario (ENV-06), unknown action stops the suite (ACT-04), unset `${env:VAR}` stops the run. What is the intended rule? Should all of them be validated before the start? | Yes, before the start |
+| Q-16 | RUN-03, ACT-04, 4.7 | RUN-03 requires a report "in every case". Is a report produced when the suite stops before any scenario runs? | Yes, a fail report with the appropriate error message/logs |
+| Q-17 | ENV-05, ENV-09, RUN-03 | If each scenario may have its own reporter, how is the run report produced: one per reporter, one per scenario? Can a scenario override the env-file `reports` when an env file exists (ENV-05)? | Basic json report should be generated anyway for all the scenarios, however if scenario declares its own reporter, it may produce additional report only with this exact scenario's info and required suite info. Additional report can't contain info related to other scenarios. Scenario still produces basic json report even if additional report is produced |
+| Q-18 | ENV-03, PLH-02, 4.4 | The variable priority includes env-file variables, but `$VAR` is defined as "a variable of the step or scenario". Does `$VAR` resolve env-file variables? | Nope |
+| Q-19 | DEP-09, 4.7 | A child inherits its ancestors' context (DEP-09), but `${ref}` is limited to "the same scenario". How does a child read an ancestor's output? What are "produced variables", and which actions produce them? | Should be proposed as a part of "parallel execution"'s implementation |
+| Q-20 | ENV-04, ACT-01, ACT-02 | "Only one executor is specified": counted in the env file, the scenario or the whole run? If the env file defines two executors and a scenario uses one, must its actions be qualified? | Only if adapter declares one executor and scenario refers to this exact executor, then qualification can be ommited, in all other cases it's required |
+| Q-21 | DEP-09, DEP-10 | DEP-10 repeats the last sentence of DEP-09. Merge them? | Merge |
+| Q-22 | ACT-03, ACT-04 | Both require logging the known actions. Merge them? | Merge |
+| Q-23 | 5.1 | "Only remote browsers are supported", but `RobotEnter`/`RobotKeys` (if based on `java.awt.Robot`) act on the local machine, and `UploadFile` needs a file on the node or a `LocalFileDetector`. Keep, rework or drop these actions? | Keep |
+| Q-24 | SEL-02 | Resolving the `By.` method from the prefix through reflection fails for `css:`: the method is `By.cssSelector`, not `By.css`. Is an explicit mapping acceptable? Should other strategies (`id:`, `name:`, `linkText:`) be supported? | css should be mapped to `By.cssSelector`. For user it should stay css. Other strategies not planned now |
+| Q-25 | 5.3 | Playwright supports Chromium, Firefox and WebKit, not Safari; Chrome and Edge are Chromium channels. Reword the list? Is Playwright also remote-only like Selenium? | Reword the list. Yes, remote only |
+| Q-26 | 5.3 | Playwright's `type` is deprecated in favour of `press_sequentially`, and both are listed. Drop `type`? | Drop `type` |
+| Q-27 | 5.1–5.4 | Action names are PascalCase for Selenium, RestAssured and Appium (`ClickElement`) but lowercase for Playwright (`press_sequentially`). Which convention applies? | lowercase is correct, conflicts with existing code will be handled |
+| Q-28 | 5.1 | Possible duplicate Selenium actions: `ClickEnter` / `RobotEnter`, `ChangeBrowserTab` / `ClickTab` / `SetCurrentWindow`. How do they differ, and are all of them needed? | Would stay as is |
+| Q-29 | 2.2, 4.4, 4.7, 5.1 | 2.2 says every requirement has an ID and uses only must/may. The variable priority, the placeholder Rules column and "Supported browsers" are normative without IDs, and 5.1 uses "should". Add IDs and replace "should"? | Yes |
+
+### 6.3 Gaps and undefined behaviour
+
+| # | Refs | Question | Answer |
+|---|---|---|---|
+| Q-30 | 2.2, STP-02 | Only **failed** and **skipped** are named. What is the status of a successful scenario? Which statuses do steps and elements have (STP-02 relies on step status)? | existing statuses applied |
+| Q-31 | STP-02 | When a step fails, is the scenario failed and are the remaining steps skipped? Inside a step, do the remaining elements run after one fails? | Fail strategy should be applied as a separate requirement. Elements can have optional field "allow_failure" accepting true/false. If not presented fail as now. Suite fail strategy should be documented and handled separately. |
+| Q-32 | SCN-02, STP-03 | STP-03 marks a scenario failed if a step has no elements; SCN-02 gives no outcome for a scenario without steps. Failed, skipped or suite stop? Are both checked before the start or at runtime? | Mentioned requirements always fails the scenario. Checked before the start |
+| Q-33 | DEP-05 | "`depends_on` may be alias": alias of what? No `alias` field is defined. | "name" of one scenario can be "get the token from microsoft", another one can have "get the token from google". "get the token" in "depends_on" should run them all |
+| Q-34 | DEP-02, DEP-04 | What happens if two scenarios have the same `name`? How are cycles (A → B → A) and self-dependencies handled? | last one in case of same names wins. Careful handling of the same names should be handled by user. Loops, cycles and self-dependencies are not allowed |
+| Q-35 | DEP-06, DEP-08, DEP-09 | With several parents, does one failed parent skip the child? If two parents' contexts hold the same key with different values, which wins? Where does inherited context sit in the variable priority (4.4)? | Failed parent skips all child scenarios. Context sharing should be proposed as mentioned earlier |
+| Q-36 | ELM-01, ELM-02, 4.7 | How does an inline element refer to a source element? ELM-02 matches by `name`, `${ref}` uses `id`: which is the key? Does the inline element replace the whole source element or only the fields it sets? | inline element replace the whole source element |
+| Q-37 | 4.5, 4.4, DEP-04 | Source elements have `scenario` and `step` fields, but steps have no name or ID and scenarios may be unnamed. How are source elements bound to a step (by index?) and to an unnamed scenario? | `scenario` and `step` columns are legacy. Proposal on removing them should be provided |
+| Q-38 | STP-06, 4.7 | What does "steps may be duplicated" mean? If a step repeats, its element `id`s repeat; which one does `${ref:<id>}` point to? Is `id` unique per scenario or per run? | id unique per scenario, so if the step is duplicated and element ids repeat, `${ref:<id>}` points to the last occurrence |
+| Q-39 | 4.5 | `code` and `related_element` have no defined meaning. What are they for? | code is a special field preserved for specific plugins. related_element is a legacy. Proposal on removing them should be provided |
+| Q-40 | ELM-03 | How are `;` and `=` escaped inside attribute values? In inline JSON/YML elements, is `attributes` a string or an object? | attributes should be handled by each plugin in its own way, for json it's an optional object |
+| Q-41 | PLH-02, 4.7 | An unassigned `$VAR` passes through silently, while an unset `${env:VAR}` stops the run. What happens with `${ref}` to a missing or later element? Should an unassigned `$VAR` log a warning? How is a literal `$` written, and how is `$VAR` delimited from following text (`$VARsuffix`)? | ${ref} passes through silently also, if refers to a missing value. Yes, log a warning. For provided example: `$VAR` in `$VARsuffix` should be replaced with value if it's presented, like `123suffix` |
+| Q-42 | 4.7 | In `${ref:11.id}`, is `<field>` an element field or a key of the action's output (e.g. a JSON response field)? Which outputs does each action store (e.g. `GetSimpleText`, `POSTRequest`)? | Output handling should be deffered to a different section of this document to discuss proposals for each type of situations |
+| Q-43 | PLH-01 | Placeholders are allowed only in element fields. Should `${env:VAR}` also work in env-file and executor settings (e.g. `base_url`, a grid URL with credentials)? | Existing behavior needs to be review before making decision |
+| Q-44 | 4.7 | Does masking still apply after a secret is copied into inherited context or stored as an output available via `${ref}`? | Context handling related answer provided earlier |
+| Q-45 | RUN-01, RUN-02 | If failed scenarios are ignored by default, what makes a run fail: skipped scenarios, configuration errors? How does a launch "explicitly request" failure (CLI flag, env key)? Which exit codes are used? | Failed scenarios aren't ignored by default, they should fail the whole suite if not mentioned otherwise. Existing behavior should be analyzed for flag presence |
+| Q-46 | SCN-05 | What are `tags` used for: filtering, reporting? If a filter excludes a parent, are its children skipped (DEP-07)? | tags deffered for future implementations |
+| Q-47 | ENV-09 | What is the default reporter: the JSON report of `dsat-core`? Is it also used when an env file exists but has no `reports`? | Yes |
+| Q-48 | ENV-06, ENV-07 | ENV-06 covers a missing setting only when an env file exists. Without an env file, is a scenario with missing executor settings also failed? | Yes |
+| Q-49 | ACT-01 | Is the qualifier the plug-in type (`selenium`) or a named executor instance? How can one scenario use two Selenium executors (e.g. Chrome and Firefox)? | plug-in type. Executors contained in an array of executors |
+| Q-50 | DEP-09, DEP-10, 5.2 | Is `SetGlobalHeader` global to the scenario, to its descendants or to the whole run? Run-wide scope would break context isolation under the parallel planner. Is the Selenium driver session shared between dependent scenarios? | SetGlobalHeader's behavior proposal needs to be compared to existing behavior. Selenium driver session is not shared, only values |
+| Q-51 | RST-01, RST-02 | What happens if a RestAssured marker has no prefix? Where is `base_url` defined? Is a `PATCH` request needed? | base_url defined in env's executor section. Yes |
+| Q-52 | RST-03 | If `expected_status` is `200,404` and the response is 201, does the element fail, i.e. does `expected_status` replace the "400 or higher" rule entirely? | rules should ne proposed, like 20*, 40*, etc |
+| Q-53 | SEL-03 | Without a prefix, what is the marker: a URL, a duration, a raw value? 5.1 has no navigation action; how does a test open a page? | Marker is url/path in case of restassured. " how does a test open a page?" ? |
+| Q-54 | 5.3, 5.4 | Playwright has no click or navigation actions and no marker rules; Appium has no marker rules and no platform list (Android, iOS). Are these sections complete? | These two plugins would be implemented later before deployment |
+| Q-55 | 1, 3.2 | How do Feature (Gherkin) steps map to DSAT steps and elements? | Proposal awaits |
+| Q-56 | 3.3 | What does "MS" stand for in "TMS, MS"? Which conditions apply to DSAT Agents? | External plugins, Recorder, Agents, etc will be documented later |
